@@ -2,6 +2,8 @@
 
 Saves and restores where your Windows desktop icons are, remembers a layout for every combination of screens, and can sort the desktop by type of app. It looks like [the1azreen.neocities.org](https://the1azreen.neocities.org/).
 
+![Smart Sort, with a preview of the sorted desktop on two screens](docs/screenshots/smart-sort.png)
+
 ## What it does
 
 - **Presets.** Save the current icon positions under a name and apply them again later. A small map shows the result before anything moves.
@@ -10,6 +12,22 @@ Saves and restores where your Windows desktop icons are, remembers a layout for 
 - **Undo** for the last ten changes.
 
 Screen changes are only noticed while the app is running, so turn on **Settings > Start with Windows** if you use that feature. It stays next to the clock when you close the window.
+
+## Screenshots
+
+These show a made-up desktop with sample icons.
+
+**Presets**, with a map of where every icon will go:
+
+![The Presets page](docs/screenshots/presets.png)
+
+**Screens**, with a rule for each combination of monitors:
+
+![The Screens page](docs/screenshots/screens.png)
+
+**The question you get** when you connect a combination it hasn't seen before:
+
+![A prompt asking where the icons should go](docs/screenshots/prompt.png)
 
 ## Build
 
