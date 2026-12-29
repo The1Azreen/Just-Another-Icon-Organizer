@@ -1,0 +1,374 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using IconOrganizer.Core;
+
+namespace IconOrganizer.UI;
+
+public partial class MainWindow : Window
+{
+    readonly Controller _controller;
+    readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(5) };
+    readonly DispatcherTimer _deleteReset = new() { Interval = TimeSpan.FromSeconds(4) };
+    string _group = Category.All[0].Id;
+    bool _filling, _quitting;
+
+    /// <summary>The user closed the window and doesn't want the app to stay in the tray.</summary>
+    public event Action? CloseRequested;
+
+    AppData Data => _controller.Data;
+    Preset? Selected => (PresetList.SelectedItem as PresetRow)?.Preset;
+
+    public MainWindow(Controller controller)
+    {
+        _controller = controller;
+        _filling = true;
+        InitializeComponent();
+        CutWindowButtons();
+        _filling = false;
+
+        _controller.Changed += Fill;
+        _controller.Said += Say;
+        _clock.Tick += (_, _) => ShowClock();
+        _deleteReset.Tick += (_, _) => ResetDelete();
+        IsVisibleChanged += (_, _) => UpdateAnimation();
+        StateChanged += (_, _) =>
+        {
+            // A maximized window hangs over the screen edges by the size of its resize border.
+            Root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : default;
+            UpdateAnimation();
+        };
+        // The window handle also receives display changes while the window has never been shown.
+        var handle = new WindowInteropHelper(this).EnsureHandle();
+        HwndSource.FromHwnd(handle)!.AddHook(OnMessage);
+        ShowClock();
+        Fill();
+    }
+
+    nint OnMessage(nint hwnd, int message, nint w, nint l, ref bool handled)
+    {
+        const int WM_DISPLAYCHANGE = 0x7E;
+        if (message == WM_DISPLAYCHANGE) _controller.DisplayChanged();
+        return 0;
+    }
+
+    public void Open()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        _ = _controller.RefreshAsync();
+    }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_quitting) return;
+        e.Cancel = true;
+        Hide();
+        if (Data.CloseToTray) return;
+        _quitting = true;
+        Dispatcher.BeginInvoke(() => CloseRequested?.Invoke());
+    }
+
+    void CutWindowButtons()
+    {
+        var sheet = new BitmapImage(new Uri("pack://application:,,,/JustAnotherIconOrganizer;component/Assets/window_buttons2.png"));
+        foreach (var (button, x) in new[] { (MinButton, 4), (MaxButton, 26), (CloseButton, 48) })
+        {
+            var image = new Image { Source = new CroppedBitmap(sheet, new Int32Rect(x, 2, 18, 18)), Stretch = Stretch.Fill };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
+            button.Content = image;
+        }
+    }
+
+    void UpdateAnimation()
+    {
+        var on = Data.Animate && SystemParameters.ClientAreaAnimation && IsVisible && WindowState != WindowState.Minimized;
+        Sky.Animate(on);
+        LogoMove.BeginAnimation(TranslateTransform.YProperty, on
+            ? new DoubleAnimation(0, -3, TimeSpan.FromSeconds(1.6)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } }
+            : null);
+        _clock.IsEnabled = IsVisible;
+        if (IsVisible) ShowClock();
+    }
+
+    void ShowClock() => Clock.Text = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+
+    void Say(string text, bool bad) => Status.Text = bad ? $"! {text}" : text;
+
+    // ---- Filling the window ----
+
+    void Fill()
+    {
+        _filling = true;
+        try
+        {
+            IconCount.Text = _controller.Desktop.Icons.Count.ToString();
+            ScreenCount.Text = _controller.Setup.Screens.Count.ToString();
+            PresetCount.Text = Data.Presets.Count.ToString();
+            SavedAt.Text = _controller.ActiveProfile?.Last?.SavedAt.ToString("dd/MM HH:mm") ?? "not yet";
+            UndoButton.IsEnabled = Data.Undo.Count > 0;
+
+            FillPresets();
+            FillSort();
+            // Don't rebuild the row someone is typing a name in.
+            if (!SetupList.IsKeyboardFocusWithin) FillSetups();
+
+            NewSetupBox.SelectedIndex = (int)Data.OnNewSetup;
+            AutostartBox.IsChecked = Autostart.Enabled;
+            TrayBox.IsChecked = Data.CloseToTray;
+            AnimateBox.IsChecked = Data.Animate;
+        }
+        finally { _filling = false; }
+        DrawMap();
+    }
+
+    void FillPresets()
+    {
+        var selected = Selected?.Id;
+        var rows = Data.Presets.OrderByDescending(p => p.Layout.SavedAt)
+            .Select(p => new PresetRow(p, p.Name, $"{p.Layout.Icons.Count} icons on {p.Layout.Setup.Describe()}", p.Layout.SavedAt.ToString("d MMM yyyy HH:mm"))).ToList();
+        PresetList.ItemsSource = rows;
+        PresetList.SelectedItem = rows.FirstOrDefault(r => r.Preset.Id == selected);
+        NoPresets.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (!NewName.IsKeyboardFocused && NewName.Text.Length == 0) NewName.Text = SuggestName();
+        ShowPresetActions();
+    }
+
+    string SuggestName()
+    {
+        for (var n = Data.Presets.Count + 1; ; n++)
+            if (Data.Presets.All(p => p.Name != $"Preset {n}")) return $"Preset {n}";
+    }
+
+    void ShowPresetActions()
+    {
+        PresetActions.Visibility = Selected is null ? Visibility.Collapsed : Visibility.Visible;
+        if (Selected is { } p && !RenameBox.IsKeyboardFocused) RenameBox.Text = p.Name;
+        ResetDelete();
+    }
+
+    void FillSort()
+    {
+        FlowBox.SelectedIndex = (int)Data.Sort.Flow;
+        GapsBox.IsChecked = Data.Sort.Gaps;
+        RightBox.IsChecked = Data.Sort.FromRight;
+
+        var places = new List<Place> { new("Main screen", null, false) };
+        places.AddRange(_controller.Setup.Screens.Where(s => !s.Primary).Select(s => new Place(s.Name, s.Id, false)));
+        foreach (var away in Data.Sort.Categories.Select(c => c.ScreenId).Where(id => id is not null && places.All(p => p.ScreenId != id)).Distinct().ToList())
+        {
+            var known = Data.Setups.SelectMany(s => s.Setup.Screens).FirstOrDefault(s => s.Id == away);
+            places.Add(new Place($"{known?.Name ?? "Screen"} (away)", away, false));
+        }
+        places.Add(new Place("Leave alone", null, true));
+
+        var counts = _controller.Kinds.Values.CountBy(k => k.Category).ToDictionary();
+        var rows = Data.Sort.Categories.Select(c => new GroupRow(c, counts.GetValueOrDefault(c.Id), places, _ => SortChanged())).ToList();
+        GroupList.ItemsSource = rows;
+        GroupList.SelectedItem = rows.FirstOrDefault(r => r.Pref.Id == _group);
+        FillIcons();
+    }
+
+    void FillIcons()
+    {
+        IconsPanel.Header = Category.Get(_group).Name;
+        var choices = Category.All.Select(c => new CategoryChoice(c.Name, c.Id)).ToList();
+        var chosen = choices.Append(new CategoryChoice("(decide for me)", null)).ToList();
+        var rows = _controller.Desktop.Icons
+            .Where(i => _controller.Kinds.TryGetValue(i.Key, out var k) && k.Category == _group)
+            .OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(i => new IconRow(i, _controller.Kinds[i.Key], _controller.Images.GetValueOrDefault(i.Key),
+                Data.Overrides.ContainsKey(i.Key) ? chosen : choices,
+                // Wait until the drop-down has finished before its row is rebuilt.
+                (key, category) => Dispatcher.BeginInvoke(() => _controller.SetCategory(key, category))))
+            .ToList();
+        IconList.ItemsSource = rows;
+        NoIcons.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void FillSetups() => SetupList.ItemsSource = Data.Setups.OrderByDescending(s => s == _controller.ActiveProfile).ThenByDescending(s => s.LastSeen)
+        .Select(s => new SetupRow(s, s == _controller.ActiveProfile, Data.Presets, _controller.Save)).ToList();
+
+    void DrawMap()
+    {
+        var sorting = NavSort.IsChecked == true;
+        var plan = sorting ? _controller.PlanSort().Targets : Selected is { } p ? _controller.PlanLayout(p.Layout).Targets : null;
+        MapPanel.Header = sorting ? "Preview: after sorting" : Selected is { } s ? $"Preview: {s.Name}" : "Your desktop now";
+        var icons = _controller.Desktop.Icons.Select(i =>
+        {
+            var category = _controller.Kinds.TryGetValue(i.Key, out var k) ? Category.Get(k.Category) : Category.All[^1];
+            return new MapIcon(i.Name, plan?.GetValueOrDefault(i.Key, i.Pos) ?? i.Pos, _controller.Images.GetValueOrDefault(i.Key),
+                sorting ? DesktopMap.Frozen(category.Color) : null, sorting ? category.Name : "");
+        }).ToList();
+        Map.Show(_controller.Setup, icons, _controller.Desktop.IconSize);
+    }
+
+    // ---- Events ----
+
+    void Nav_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_filling) return;
+        static Visibility If(bool? on) => on == true ? Visibility.Visible : Visibility.Collapsed;
+        MapPages.Visibility = If(NavPresets.IsChecked == true || NavSort.IsChecked == true);
+        PresetsPage.Visibility = If(NavPresets.IsChecked);
+        SortPage.Visibility = If(NavSort.IsChecked);
+        ScreensPage.Visibility = If(NavScreens.IsChecked);
+        SettingsPage.Visibility = If(NavSettings.IsChecked);
+        DrawMap();
+    }
+
+    /// <summary>Greys out everything that moves icons until the current move is done.</summary>
+    async Task Busy(Func<Task> work)
+    {
+        Button[] buttons = [ApplyButton, SortButton, SaveButton, UpdateButton, DeleteButton, UndoButton, RefreshButton];
+        foreach (var b in buttons) b.IsEnabled = false;
+        try { await work(); }
+        finally
+        {
+            foreach (var b in buttons) b.IsEnabled = true;
+            UndoButton.IsEnabled = Data.Undo.Count > 0;
+        }
+    }
+
+    async void Save_Click(object s, RoutedEventArgs e)
+    {
+        var name = NewName.Text.Trim();
+        if (name.Length == 0) name = SuggestName();
+        NewName.Text = "";
+        Preset? saved = null;
+        await Busy(async () => saved = await _controller.SavePresetAsync(name));
+        NewName.Text = SuggestName();
+        PresetList.SelectedItem = PresetList.Items.Cast<PresetRow>().FirstOrDefault(r => r.Preset == saved);
+    }
+
+    void NewName_KeyDown(object s, KeyEventArgs e) { if (e.Key == Key.Enter && SaveButton.IsEnabled) Save_Click(s, e); }
+
+    void Preset_Selected(object s, SelectionChangedEventArgs e)
+    {
+        if (_filling) return;
+        ShowPresetActions();
+        DrawMap();
+    }
+
+    async void Preset_DoubleClick(object s, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(PresetList, (DependencyObject)e.OriginalSource) is ListBoxItem && ApplyButton.IsEnabled) await ApplySelected();
+    }
+
+    async void Apply_Click(object s, RoutedEventArgs e) => await ApplySelected();
+    async Task ApplySelected() { if (Selected is { } p) await Busy(() => _controller.ApplyPresetAsync(p)); }
+    async void Update_Click(object s, RoutedEventArgs e) { if (Selected is { } p) await Busy(() => _controller.UpdatePresetAsync(p)); }
+
+    void Delete_Click(object s, RoutedEventArgs e)
+    {
+        if (Selected is not { } preset) return;
+        if (!_deleteReset.IsEnabled)
+        {
+            DeleteButton.Content = "Sure?";
+            _deleteReset.Start();
+            return;
+        }
+        ResetDelete();
+        _controller.DeletePreset(preset);
+    }
+
+    void ResetDelete()
+    {
+        _deleteReset.Stop();
+        DeleteButton.Content = "Delete";
+    }
+
+    void Rename_KeyDown(object s, KeyEventArgs e) { if (e.Key == Key.Enter) Keyboard.Focus(PresetList); }
+
+    void Rename_LostFocus(object s, KeyboardFocusChangedEventArgs e)
+    {
+        var name = RenameBox.Text.Trim();
+        if (Selected is not { } preset || name.Length == 0 || name == preset.Name) return;
+        preset.Name = name;
+        _controller.Save();
+        Dispatcher.BeginInvoke(Fill);
+    }
+
+    void Group_Selected(object s, SelectionChangedEventArgs e)
+    {
+        if (_filling || GroupList.SelectedItem is not GroupRow row) return;
+        _group = row.Pref.Id;
+        FillIcons();
+    }
+
+    void Up_Click(object s, RoutedEventArgs e) => MoveGroup(s, -1);
+    void Down_Click(object s, RoutedEventArgs e) => MoveGroup(s, 1);
+
+    void MoveGroup(object sender, int by)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not GroupRow row) return;
+        var list = Data.Sort.Categories;
+        var from = list.IndexOf(row.Pref);
+        var to = from + by;
+        if (to < 0 || to >= list.Count) return;
+        (list[from], list[to]) = (list[to], list[from]);
+        _group = row.Pref.Id;
+        SortChanged();
+        Fill();
+    }
+
+    void SortOption_Changed(object s, RoutedEventArgs e)
+    {
+        if (_filling) return;
+        Data.Sort.Flow = (SortFlow)FlowBox.SelectedIndex;
+        Data.Sort.Gaps = GapsBox.IsChecked == true;
+        Data.Sort.FromRight = RightBox.IsChecked == true;
+        SortChanged();
+    }
+
+    void SortChanged()
+    {
+        _controller.Save();
+        DrawMap();
+    }
+
+    async void Sort_Click(object s, RoutedEventArgs e) => await Busy(_controller.ApplySortAsync);
+    async void Undo_Click(object s, RoutedEventArgs e) => await Busy(_controller.UndoAsync);
+    async void Refresh_Click(object s, RoutedEventArgs e) => await Busy(_controller.RefreshAsync);
+
+    void Forget_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is SetupRow row) _controller.Forget(row.Profile);
+        FillSetups();
+    }
+
+    async void UseSetup_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is SetupRow { Profile.Last: { } last })
+            await Busy(() => _controller.ApplyAsync(last));
+    }
+
+    void Setting_Changed(object s, RoutedEventArgs e)
+    {
+        if (_filling) return;
+        Data.OnNewSetup = (NewSetupAction)NewSetupBox.SelectedIndex;
+        Data.CloseToTray = TrayBox.IsChecked == true;
+        Data.Animate = AnimateBox.IsChecked == true;
+        if (s == AutostartBox) Autostart.Enabled = AutostartBox.IsChecked == true;
+        _controller.Save();
+        UpdateAnimation();
+    }
+
+    void Folder_Click(object s, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(_controller.Folder);
+        Process.Start(new ProcessStartInfo(_controller.Folder) { UseShellExecute = true });
+    }
+
+    void Min_Click(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    void Max_Click(object s, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    void Close_Click(object s, RoutedEventArgs e) => Close();
+}

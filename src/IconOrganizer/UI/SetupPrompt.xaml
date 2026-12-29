@@ -1,0 +1,21 @@
+<Window x:Class="IconOrganizer.UI.SetupPrompt"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Screens changed" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        ShowActivated="False" Topmost="True" ShowInTaskbar="False" SizeToContent="Height" Width="430"
+        FontFamily="{StaticResource Pixel}" FontSize="18" Foreground="{StaticResource Gold}" UseLayoutRounding="True">
+  <HeaderedContentControl x:Name="Panel" Margin="8" Padding="14">
+    <StackPanel>
+      <TextBlock x:Name="Message" TextWrapping="Wrap"/>
+      <TextBlock x:Name="ScreensText" Style="{StaticResource Hint}" Foreground="{StaticResource Teal}" Margin="0,6,0,12"/>
+      <Button x:Name="BackButton" Style="{StaticResource Main}" Margin="0,0,0,8" Click="Back_Click">Put them back where they were</Button>
+      <Button x:Name="FitButton" Margin="0,0,0,8" Click="Fit_Click">Fit my last layout to these screens</Button>
+      <DockPanel x:Name="PresetRow" Margin="0,0,0,8">
+        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Click="Preset_Click">Use preset</Button>
+        <ComboBox x:Name="PresetBox" DisplayMemberPath="Name"/>
+      </DockPanel>
+      <Button Margin="0,0,0,10" Click="Leave_Click">Leave the icons as they are</Button>
+      <CheckBox x:Name="Always">Always do this on these screens</CheckBox>
+    </StackPanel>
+  </HeaderedContentControl>
+</Window>
