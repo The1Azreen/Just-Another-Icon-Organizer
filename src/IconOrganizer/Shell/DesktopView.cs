@@ -61,6 +61,13 @@ public static class DesktopView
         }
     }
 
+    public static void SetSnapToGrid(bool on)
+    {
+        var (view, _, _) = Open();
+        try { view.SetCurrentFolderFlags(FWF_SNAPTOGRID, on ? FWF_SNAPTOGRID : 0); }
+        finally { Marshal.FinalReleaseComObject(view); }
+    }
+
     /// <summary>Calls <paramref name="visit"/> for each icon. The visitor returns true to keep (and later free) the pidl.</summary>
     static void ForEachItem(IFolderView2 view, Func<nint, string, string, bool> visit)
     {

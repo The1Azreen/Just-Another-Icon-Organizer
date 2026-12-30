@@ -130,6 +130,8 @@ sealed class SetupRow : System.ComponentModel.INotifyPropertyChanged
 
 sealed record AppChoice(string Name, string App);
 
+sealed record DayChoice(string Name, DayOfWeek[] Days);
+
 sealed record ActionChoice(string Name, string? PresetId);
 
 /// <summary>A trigger on the Automatic page.</summary>
@@ -138,8 +140,10 @@ sealed class TriggerRow(Trigger trigger, List<AppChoice> apps, List<ActionChoice
     static Visibility If(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
     public Trigger Trigger => trigger;
     public Visibility AppVisible => If(trigger.Kind == TriggerKind.AppStarts);
+    public Visibility PutBackVisible => If(trigger.Kind != TriggerKind.Time);
+    public string PutBackText => trigger.Kind == TriggerKind.AppStarts ? "Put the icons back when it closes" : "Put the icons back afterwards";
     public Visibility TimeVisible => If(trigger.Kind == TriggerKind.Time);
-    public string When => trigger.Kind == TriggerKind.Time ? "Every day at" : "When this opens";
+    public string When => trigger.Kind switch { TriggerKind.Time => "At this time", TriggerKind.AppStarts => "When this opens", _ => "When a game goes fullscreen" };
     public List<AppChoice> Apps => apps;
     public List<ActionChoice> Actions => actions;
 
@@ -162,6 +166,23 @@ sealed class TriggerRow(Trigger trigger, List<AppChoice> apps, List<ActionChoice
         {
             if (!TimeOnly.TryParse(value, out var time) || time == trigger.Time) return;
             trigger.Time = time;
+            changed();
+        }
+    }
+
+    static readonly DayOfWeek[] Weekend = [DayOfWeek.Saturday, DayOfWeek.Sunday];
+    static readonly DayOfWeek[] Week = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
+    public static List<DayChoice> DayChoices { get; } = [new("every day", []), new("on weekdays", Week), new("at weekends", Weekend),
+        .. Week.Concat(Weekend).Select(d => new DayChoice($"on {System.Globalization.CultureInfo.CurrentUICulture.DateTimeFormat.GetDayName(d)}", [d]))];
+    public List<DayChoice> AllDays => DayChoices;
+
+    public DayChoice Days
+    {
+        get => DayChoices.FirstOrDefault(d => d.Days.ToHashSet().SetEquals(trigger.Days)) ?? DayChoices[0];
+        set
+        {
+            if (value is null) return;
+            trigger.Days = [.. value.Days];
             changed();
         }
     }
@@ -196,3 +217,43 @@ sealed class ClutterRow(ClutterItem item, ImageSource? image)
 }
 
 sealed record HotkeyRow(string Action, string Name, string Gesture);
+
+sealed record PartChoice(string Name, Part? Part);
+
+public enum WallpaperAction { Leave, Current, Choose, Drop }
+sealed record WallpaperChoice(string Name, WallpaperAction Action);
+
+/// <summary>A group on the Boxes page.</summary>
+sealed class BoxRow(Category category, BoxStyle style, Action changed)
+{
+    public string Name => category.Name;
+    public Brush Color { get; } = DesktopMap.Frozen(category.Color);
+    public bool Show
+    {
+        get => !style.Hidden.Contains(category.Id);
+        set
+        {
+            style.Hidden.Remove(category.Id);
+            if (!value) style.Hidden.Add(category.Id);
+            changed();
+        }
+    }
+}
+
+/// <summary>One of the user's own theme colours.</summary>
+sealed class ColorRow(string key, string name, string color, Action<string, string> changed)
+{
+    public string Key => key;
+    public string Name => name;
+    public Brush Brush => DesktopMap.Frozen(color);
+    public string Color
+    {
+        get => color;
+        set
+        {
+            var text = value.Trim();
+            if (!text.StartsWith('#')) text = "#" + text;
+            if (Themes.TryParse(text, out _) && !text.Equals(color, StringComparison.OrdinalIgnoreCase)) changed(key, text.ToUpperInvariant());
+        }
+    }
+}

@@ -142,8 +142,24 @@ interface IPersistFile
     void Load([MarshalAs(UnmanagedType.LPWStr)] string file, uint mode);
 }
 
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+struct PROPERTYKEY { public Guid Set; public int Id; }
+
+[StructLayout(LayoutKind.Sequential)]
+struct PROPVARIANT { public short Type, A, B, C; public nint Pointer, More; }
+
+[ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPropertyStore
+{
+    void GetCount(out uint count);
+    void GetAt(uint index, out PROPERTYKEY key);
+    [PreserveSig] int GetValue(in PROPERTYKEY key, out PROPVARIANT value);
+}
+
 static class Native
 {
+    [DllImport("ole32.dll")] public static extern int PropVariantClear(ref PROPVARIANT value);
+
     [DllImport("shell32.dll", PreserveSig = false)]
     public static extern void SHGetDesktopFolder(out nint folder);
 

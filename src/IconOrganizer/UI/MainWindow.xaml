@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="clr-namespace:IconOrganizer.UI"
         Title="Just Another Icon Organizer" Icon="pack://application:,,,/JustAnotherIconOrganizer;component/Assets/app.png"
-        Width="1180" Height="860" MinWidth="940" MinHeight="770" WindowStartupLocation="CenterScreen"
+        Width="1180" Height="860" MinWidth="940" MinHeight="790" WindowStartupLocation="CenterScreen"
         FontFamily="{StaticResource Pixel}" FontSize="18" Foreground="{DynamicResource Gold}" Background="{DynamicResource Panel}"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
   <WindowChrome.WindowChrome>
@@ -80,6 +80,7 @@
               <RadioButton x:Name="NavScreens" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Screens</RadioButton>
               <RadioButton x:Name="NavAuto" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Automatic</RadioButton>
               <RadioButton x:Name="NavClean" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Clean up</RadioButton>
+              <RadioButton x:Name="NavBoxes" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Boxes</RadioButton>
               <RadioButton x:Name="NavSettings" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Settings</RadioButton>
             </StackPanel>
           </HeaderedContentControl>
@@ -118,16 +119,23 @@
                 <Button DockPanel.Dock="Right" x:Name="ExportButton" Margin="8,0,0,0" Click="Export_Click" ToolTip="Save all presets in a file, as a backup or for another PC">Export</Button>
                 <Button DockPanel.Dock="Right" x:Name="ImportButton" Margin="8,0,0,0" Click="Import_Click" ToolTip="Add presets from an exported file">Import</Button>
                 <Button DockPanel.Dock="Right" x:Name="SaveButton" Style="{StaticResource Main}" Margin="8,0,0,0" Click="Save_Click">Save current icons</Button>
+                <ComboBox DockPanel.Dock="Right" x:Name="SavePartBox" Width="150" Margin="8,0,0,0" DisplayMemberPath="Name" ToolTip="What to save" AutomationProperties.Name="What to save"/>
                 <TextBox x:Name="NewName" MaxLength="60" KeyDown="NewName_KeyDown" AutomationProperties.Name="Name for the new preset"/>
               </DockPanel>
-              <DockPanel DockPanel.Dock="Bottom" x:Name="PresetActions" Margin="0,8,0,0">
+              <StackPanel DockPanel.Dock="Bottom" x:Name="PresetActions" Margin="0,8,0,0">
+              <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                   <Button x:Name="UpdateButton" Margin="8,0,0,0" Click="Update_Click" ToolTip="Replace this preset with the icons as they are now">Overwrite</Button>
                   <Button x:Name="DeleteButton" Margin="8,0,0,0" MinWidth="86" Click="Delete_Click">Delete</Button>
-                  <Button x:Name="ApplyButton" Style="{StaticResource Main}" Margin="8,0,0,0" Click="Apply_Click">Apply preset</Button>
                 </StackPanel>
                 <TextBox x:Name="RenameBox" MaxLength="60" LostKeyboardFocus="Rename_LostFocus" KeyDown="Rename_KeyDown" ToolTip="Rename" AutomationProperties.Name="Preset name"/>
               </DockPanel>
+              <DockPanel Margin="0,6,0,0">
+                <Button DockPanel.Dock="Right" x:Name="ApplyButton" Style="{StaticResource Main}" Margin="8,0,0,0" MinWidth="135" Click="Apply_Click">Apply preset</Button>
+                <ComboBox DockPanel.Dock="Right" x:Name="ApplyPartBox" Width="190" Margin="8,0,0,0" DisplayMemberPath="Name" SelectionChanged="ApplyPart_Changed" ToolTip="What to apply. The other icons stay where they are." AutomationProperties.Name="What to apply"/>
+                <ComboBox x:Name="WallpaperBox" DisplayMemberPath="Name" SelectionChanged="Wallpaper_Changed" ToolTip="A wallpaper to set together with this preset" AutomationProperties.Name="Wallpaper for this preset"/>
+              </DockPanel>
+              </StackPanel>
               <Grid>
                 <TextBlock x:Name="NoPresets" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center">No presets yet. Arrange your desktop, name it above and save it.</TextBlock>
                 <ListBox x:Name="PresetList" SelectionChanged="Preset_Selected" MouseDoubleClick="Preset_DoubleClick">
@@ -148,7 +156,7 @@
           </HeaderedContentControl>
 
           <Grid Grid.Row="2" x:Name="SortPage" Visibility="Collapsed">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="1.3*"/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
             <HeaderedContentControl Header="Groups">
               <DockPanel>
                 <Grid DockPanel.Dock="Bottom" Margin="0,8,0,0">
@@ -176,7 +184,7 @@
                         </StackPanel>
                         <Rectangle Width="14" Height="14" Fill="{Binding Color}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding Count}" FontFamily="{StaticResource PixelBold}" Foreground="{DynamicResource Strong}" Width="26" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                       </DockPanel>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
@@ -241,10 +249,11 @@
 
         <HeaderedContentControl Grid.Column="2" x:Name="AutoPage" Header="Automatic" Visibility="Collapsed" Padding="12">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">Switch the layout by itself when a program opens or at a certain time. This works while the app is running, also next to the clock.</TextBlock>
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">Switch the layout by itself when a program opens, at a certain time or while you play. This works while the app is running, also next to the clock.</TextBlock>
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
               <Button x:Name="AddAppButton" Style="{StaticResource Main}" Click="AddApp_Click">Add a program</Button>
               <Button x:Name="AddTimeButton" Style="{StaticResource Main}" Margin="8,0,0,0" Click="AddTime_Click">Add a time</Button>
+              <Button x:Name="AddGameButton" Style="{StaticResource Main}" Margin="8,0,0,0" Click="AddGame_Click">Add fullscreen games</Button>
             </StackPanel>
             <Grid>
               <TextBlock x:Name="NoTriggers" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center">Nothing here yet. For example: apply "Streaming" when OBS opens, or "Work" every day at 09:00.</TextBlock>
@@ -254,16 +263,19 @@
                     <StackPanel Margin="2,4">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding When}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding When}" VerticalAlignment="Center" Grid.ColumnSpan="2"/>
                         <ComboBox Grid.Column="1" ItemsSource="{Binding Apps}" DisplayMemberPath="Name" SelectedItem="{Binding App, Mode=TwoWay}" Visibility="{Binding AppVisible}" AutomationProperties.Name="Program"/>
-                        <TextBox Grid.Column="1" Width="80" HorizontalAlignment="Left" MaxLength="8" Text="{Binding Time, UpdateSourceTrigger=LostFocus}" KeyDown="Time_KeyDown" Visibility="{Binding TimeVisible}" AutomationProperties.Name="Time"/>
+                        <DockPanel Grid.Column="1" Visibility="{Binding TimeVisible}">
+                          <TextBox Width="80" MaxLength="8" Text="{Binding Time, UpdateSourceTrigger=LostFocus}" KeyDown="Time_KeyDown" AutomationProperties.Name="Time"/>
+                          <ComboBox Width="190" Margin="8,0,0,0" HorizontalAlignment="Left" ItemsSource="{Binding AllDays}" DisplayMemberPath="Name" SelectedItem="{Binding Days, Mode=TwoWay}" AutomationProperties.Name="Days"/>
+                        </DockPanel>
                         <Button Grid.Column="2" Margin="8,0,0,0" MinWidth="86" Click="RemoveTrigger_Click">Remove</Button>
                       </Grid>
                       <Grid Margin="0,8,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBlock Text="do this" VerticalAlignment="Center"/>
                         <ComboBox Grid.Column="1" ItemsSource="{Binding Actions}" DisplayMemberPath="Name" SelectedItem="{Binding Action, Mode=TwoWay}" AutomationProperties.Name="What to do"/>
-                        <CheckBox Grid.Column="2" Margin="12,0,0,0" IsChecked="{Binding PutBack}" Visibility="{Binding AppVisible}">Put the icons back when it closes</CheckBox>
+                        <CheckBox Grid.Column="2" Margin="12,0,0,0" IsChecked="{Binding PutBack}" Visibility="{Binding PutBackVisible}" Content="{Binding PutBackText}"/>
                       </Grid>
                     </StackPanel>
                   </DataTemplate>
@@ -275,10 +287,14 @@
 
         <HeaderedContentControl Grid.Column="2" x:Name="CleanPage" Header="Clean up" Visibility="Collapsed" Padding="12">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">Shortcuts that lead nowhere, and shortcuts that do the same as another one. Only shortcuts are listed, never your files or programs. Tick what should go; you can get it back from the Recycle Bin.</TextBlock>
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">Shortcuts that lead nowhere, that do the same as another one, or that you no longer open as far as Windows knows. Only shortcuts are listed, never your files or programs. Tick what should go; you can get it back from the Recycle Bin.</TextBlock>
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
               <Button x:Name="RecycleButton" Style="{StaticResource Main}" MinWidth="210" Click="Recycle_Click">Move to Recycle Bin</Button>
               <Button x:Name="LookButton" Margin="8,0,0,0" Click="Look_Click">Look again</Button>
+              <TextBlock VerticalAlignment="Center" Margin="20,0,8,0">Not opened for</TextBlock>
+              <ComboBox x:Name="UnusedBox" Width="150" SelectionChanged="Unused_Changed" ToolTip="Also list programs' shortcuts that weren't opened for this long" AutomationProperties.Name="List shortcuts that were not opened for">
+                <ComboBoxItem Tag="0">don't list</ComboBoxItem><ComboBoxItem Tag="1">1 month</ComboBoxItem><ComboBoxItem Tag="3">3 months</ComboBoxItem><ComboBoxItem Tag="6">6 months</ComboBoxItem><ComboBoxItem Tag="12">1 year</ComboBoxItem>
+              </ComboBox>
             </StackPanel>
             <Grid>
               <TextBlock x:Name="NoClutter" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -301,19 +317,81 @@
           </DockPanel>
         </HeaderedContentControl>
 
+        <HeaderedContentControl Grid.Column="2" x:Name="BoxesPage" Header="Boxes on the desktop" Visibility="Collapsed" Padding="16,12,6,12">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel Margin="0,0,12,0">
+            <CheckBox x:Name="BoxesBox" Click="Box_Changed">Draw boxes around the groups on my desktop</CheckBox>
+            <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">Click a box's label on the desktop to roll the group up, and again to bring its icons back. You can click and drag icons as usual. Boxes look best after a sort.</TextBlock>
+            <StackPanel x:Name="BoxOptions">
+            <Grid Margin="0,20,0,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition Width="300"/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+              <TextBlock VerticalAlignment="Center">Colour</TextBlock>
+              <ComboBox Grid.Column="1" x:Name="BoxColorBox" Margin="0,0,0,8" SelectionChanged="Box_Changed" AutomationProperties.Name="Box colour">
+                <ComboBoxItem Tag="">Each group's own</ComboBoxItem><ComboBoxItem Tag="accent">The theme's</ComboBoxItem><ComboBoxItem Tag="#FFFFFF">White</ComboBoxItem><ComboBoxItem Tag="#101010">Black</ComboBoxItem><ComboBoxItem x:Name="BoxPickItem" Tag="pick">Pick a colour...</ComboBoxItem>
+              </ComboBox>
+              <TextBlock Grid.Row="1" VerticalAlignment="Center">Inside</TextBlock>
+              <ComboBox Grid.Row="1" Grid.Column="1" x:Name="BoxFillBox" Margin="0,0,0,8" SelectionChanged="Box_Changed" AutomationProperties.Name="Box transparency">
+                <ComboBoxItem Tag="0">Clear</ComboBoxItem><ComboBoxItem Tag="0.12">Light</ComboBoxItem><ComboBoxItem Tag="0.25">Medium</ComboBoxItem><ComboBoxItem Tag="0.45">Strong</ComboBoxItem>
+              </ComboBox>
+              <TextBlock Grid.Row="2" VerticalAlignment="Center">Label</TextBlock>
+              <ComboBox Grid.Row="2" Grid.Column="1" x:Name="BoxLabelBox" SelectionChanged="Box_Changed" AutomationProperties.Name="Label position">
+                <ComboBoxItem>Bottom left</ComboBoxItem><ComboBoxItem>Bottom right</ComboBoxItem><ComboBoxItem>Top left (can touch icons)</ComboBoxItem><ComboBoxItem>Top right (can touch icons)</ComboBoxItem><ComboBoxItem>None (no rolling up)</ComboBoxItem>
+              </ComboBox>
+            </Grid>
+            <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,20,0,8">Groups with a box</TextBlock>
+            <ItemsControl x:Name="BoxGroups" Focusable="False">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <CheckBox IsChecked="{Binding Show}" Margin="0,0,8,8">
+                    <StackPanel Orientation="Horizontal">
+                      <Rectangle Width="14" Height="14" Fill="{Binding Color}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                      <TextBlock Text="{Binding Name}"/>
+                    </StackPanel>
+                  </CheckBox>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,12,0,0">While a group is rolled up, Explorer's "Align icons to grid" is off, because it would pull the icons back. It returns to how it was when the last group is open again. Closing this app brings every icon back, and the next start rolls the groups up again.</TextBlock>
+            </StackPanel>
+          </StackPanel>
+          </ScrollViewer>
+        </HeaderedContentControl>
+
         <HeaderedContentControl Grid.Column="2" x:Name="SettingsPage" Header="Settings" Visibility="Collapsed" Padding="16,12,6,12">
           <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
           <StackPanel Margin="0,0,12,0">
             <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,0,0,6">Theme</TextBlock>
-            <ComboBox x:Name="ThemeBox" Width="380" Margin="0,0,0,20" HorizontalAlignment="Left" DisplayMemberPath="Name" SelectionChanged="Theme_Changed" AutomationProperties.Name="Theme"/>
+            <ComboBox x:Name="ThemeBox" Width="380" HorizontalAlignment="Left" DisplayMemberPath="Name" SelectionChanged="Theme_Changed" AutomationProperties.Name="Theme"/>
+            <ItemsControl x:Name="MyColors" Focusable="False" Margin="0,10,0,0">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel Margin="0,0,12,6">
+                    <Button Padding="3" Click="PickColor_Click" ToolTip="Pick a colour" AutomationProperties.Name="{Binding Name}"><Rectangle Width="30" Height="18" Fill="{Binding Brush}"/></Button>
+                    <TextBox Width="92" Margin="6,0,8,0" MaxLength="7" Text="{Binding Color, UpdateSourceTrigger=LostFocus}" KeyDown="Time_KeyDown" AutomationProperties.Name="{Binding Name}"/>
+                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,20">
+              <CheckBox x:Name="NightBox" Click="Night_Changed" VerticalAlignment="Center">Another theme in the evening</CheckBox>
+              <StackPanel x:Name="NightOptions" Orientation="Horizontal" Margin="12,0,0,0">
+                <ComboBox x:Name="NightThemeBox" Width="160" DisplayMemberPath="Name" SelectionChanged="Night_Changed" AutomationProperties.Name="Evening theme"/>
+                <TextBlock VerticalAlignment="Center" Margin="10,0,6,0">from</TextBlock>
+                <TextBox x:Name="NightFromBox" Width="70" MaxLength="8" LostKeyboardFocus="NightTime_Changed" KeyDown="NightTime_KeyDown" AutomationProperties.Name="Evening starts at"/>
+                <TextBlock VerticalAlignment="Center" Margin="8,0,6,0">to</TextBlock>
+                <TextBox x:Name="NightToBox" Width="70" MaxLength="8" LostKeyboardFocus="NightTime_Changed" KeyDown="NightTime_KeyDown" AutomationProperties.Name="Evening ends at"/>
+              </StackPanel>
+            </StackPanel>
             <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,0,0,6">When I connect screens it hasn't seen together</TextBlock>
             <ComboBox x:Name="NewSetupBox" Width="380" HorizontalAlignment="Left" SelectionChanged="Setting_Changed" AutomationProperties.Name="When new screens appear">
               <ComboBoxItem>Ask me what to do</ComboBoxItem><ComboBoxItem>Fit my last layout to them</ComboBoxItem><ComboBoxItem>Leave the icons alone</ComboBoxItem>
             </ComboBox>
             <CheckBox x:Name="PlaceNewBox" Margin="0,22,0,0" Click="Setting_Changed">Put new icons with their Smart Sort group</CheckBox>
             <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">A new icon joins others of its kind, wherever those are. Icons you drag yourself stay where you put them.</TextBlock>
-            <CheckBox x:Name="BoxesBox" Margin="0,16,0,0" Click="Setting_Changed">Draw boxes around the groups on my desktop</CheckBox>
-            <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">They are only drawn behind your windows, so you can click and drag icons as usual. They look best after a sort.</TextBlock>
             <CheckBox x:Name="AutostartBox" Margin="0,16,0,0" Click="Setting_Changed">Start with Windows</CheckBox>
             <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">Screen changes are only noticed while the app is running, so this is worth turning on.</TextBlock>
             <CheckBox x:Name="TrayBox" Margin="0,16,0,0" Click="Setting_Changed">Keep running next to the clock when I close the window</CheckBox>

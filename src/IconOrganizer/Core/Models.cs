@@ -70,6 +70,10 @@ public sealed record Layout
     public Pt Spacing { get; init; }
     public List<SavedIcon> Icons { get; init; } = [];
     public DateTime SavedAt { get; init; }
+    /// <summary>Wallpaper files by screen id that go with this layout; "" is for every screen. Null leaves the wallpaper alone.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, string>? Wallpaper { get; init; }
+    /// <summary>For undo: the app made the change after this by itself.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Auto { get; init; }
 
     public static Layout From(DesktopSnapshot snap, DisplaySetup setup, DateTime now) => new()
     {

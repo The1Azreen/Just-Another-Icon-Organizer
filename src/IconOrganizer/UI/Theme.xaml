@@ -94,8 +94,8 @@
   <Style TargetType="RadioButton" x:Key="Nav">
     <Setter Property="Background" Value="{DynamicResource ButtonFace}"/>
     <Setter Property="Foreground" Value="{DynamicResource ButtonText}"/>
-    <Setter Property="Padding" Value="10,5"/>
-    <Setter Property="Margin" Value="0,0,0,6"/>
+    <Setter Property="Padding" Value="10,3"/>
+    <Setter Property="Margin" Value="0,0,0,5"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="HorizontalContentAlignment" Value="Left"/>
     <Setter Property="FocusVisualStyle" Value="{StaticResource FocusFrame}"/>

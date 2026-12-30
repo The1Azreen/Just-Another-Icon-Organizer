@@ -1,0 +1,24 @@
+<Window x:Class="IconOrganizer.UI.Launcher"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Quick launcher" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        Topmost="True" ShowInTaskbar="False" SizeToContent="Height" Width="520" WindowStartupLocation="Manual"
+        FontFamily="{StaticResource Pixel}" FontSize="18" Foreground="{DynamicResource Gold}" UseLayoutRounding="True" PreviewKeyDown="Window_KeyDown">
+  <HeaderedContentControl Header="What shall I open?" Margin="8" Padding="10">
+    <StackPanel>
+      <TextBox x:Name="SearchBox" FontSize="22" MaxLength="60" TextChanged="Search_Changed" AutomationProperties.Name="Name of what to open"/>
+      <ListBox x:Name="Results" Focusable="False" Margin="0,8,0,0" PreviewMouseLeftButtonUp="Results_Click">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Text="{Binding Where}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+              <Image Source="{Binding Image}" Width="28" Height="28" Margin="0,0,10,0"/>
+              <TextBlock Text="{Binding Item.Name}" Foreground="{DynamicResource Strong}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="Nothing" Style="{StaticResource Hint}" Margin="2,8,0,0" Visibility="Collapsed">Nothing has that name.</TextBlock>
+    </StackPanel>
+  </HeaderedContentControl>
+</Window>

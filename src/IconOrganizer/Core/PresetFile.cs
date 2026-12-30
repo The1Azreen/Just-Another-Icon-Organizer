@@ -14,7 +14,9 @@ public static class PresetFile
     {
         Id = p.Id,
         Name = p.Name,
-        Layout = p.Layout with { Icons = p.Layout.Icons.Select(i => i with { Key = i.Key[(i.Key.LastIndexOf('\\') + 1)..] }).ToList() },
+        Part = p.Part,
+        // A wallpaper is a file on this PC.
+        Layout = p.Layout with { Wallpaper = null, Icons = p.Layout.Icons.Select(i => i with { Key = i.Key[(i.Key.LastIndexOf('\\') + 1)..] }).ToList() },
     }).ToList()), Store.Json);
 
     /// <summary>Reads presets, giving them new ids and names that aren't taken. Throws <see cref="InvalidDataException"/> for any other file.</summary>
@@ -31,7 +33,7 @@ public static class PresetFile
         {
             var name = string.IsNullOrWhiteSpace(p.Name) ? "Imported" : p.Name.Trim();
             for (var n = 2; !taken.Add(name); n++) name = $"{p.Name} ({n})";
-            result.Add(new Preset { Name = name, Layout = p.Layout });
+            result.Add(new Preset { Name = name, Part = p.Part, Layout = p.Layout with { Wallpaper = null } });
         }
         return result;
     }

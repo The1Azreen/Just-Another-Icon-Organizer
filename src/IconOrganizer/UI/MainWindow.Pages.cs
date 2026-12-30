@@ -74,6 +74,8 @@ public partial class MainWindow
     void AddApp_Click(object s, RoutedEventArgs e) => AddTrigger(new Trigger { PresetId = Data.Presets.LastOrDefault()?.Id, PutBack = true });
     void AddTime_Click(object s, RoutedEventArgs e) => AddTrigger(new Trigger { Kind = TriggerKind.Time, Time = new(9, 0), PresetId = Data.Presets.LastOrDefault()?.Id });
 
+    void AddGame_Click(object s, RoutedEventArgs e) => AddTrigger(new Trigger { Kind = TriggerKind.GameFullscreen, PresetId = Data.Presets.LastOrDefault()?.Id, PutBack = true });
+
     void AddTrigger(Trigger trigger)
     {
         Data.Triggers.Add(trigger);
@@ -119,10 +121,18 @@ public partial class MainWindow
         RecycleButton.IsEnabled = ClutterList.Items.Count > 0;
     }
 
+    void Unused_Changed(object s, SelectionChangedEventArgs e)
+    {
+        if (_filling || UnusedBox.SelectedItem is not ComboBoxItem item) return;
+        Data.UnusedMonths = int.Parse((string)item.Tag);
+        _controller.Save();
+        _ = LookForClutterAsync();
+    }
+
     void ShowClutter(List<ClutterItem> found)
     {
         ClutterList.ItemsSource = found.Select(f => new ClutterRow(f, _controller.Images.GetValueOrDefault(f.Key))).ToList();
-        NoClutter.Text = "All tidy! No broken or duplicate shortcuts.";
+        NoClutter.Text = "All tidy! Nothing to clean up.";
         NoClutter.Visibility = found.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -165,7 +175,7 @@ public partial class MainWindow
 
     void FillHotkeys()
     {
-        IEnumerable<(string Action, string Name)> actions = [("sort", "Sort desktop"), ("undo", "Undo"), ("open", "Open this window"),
+        IEnumerable<(string Action, string Name)> actions = [("sort", "Sort desktop"), ("undo", "Undo"), ("open", "Open this window"), ("launch", "Quick launcher"),
             .. Data.Presets.Select(p => ("preset:" + p.Id, $"Apply \"{p.Name}\""))];
         HotkeyList.ItemsSource = actions.Select(a => new HotkeyRow(a.Action, a.Name, Data.Hotkeys.GetValueOrDefault(a.Action, "none"))).ToList();
     }
@@ -179,6 +189,7 @@ public partial class MainWindow
     async Task RunHotkey(string action)
     {
         if (action == "open") Open();
+        else if (action == "launch") LaunchRequested?.Invoke();
         else if (action == "sort") await Busy(_controller.ApplySortAsync);
         else if (action == "undo") await Busy(_controller.UndoAsync);
         else if (Data.Presets.FirstOrDefault(p => "preset:" + p.Id == action) is { } preset) await Busy(() => _controller.ApplyPresetAsync(preset));
@@ -219,13 +230,192 @@ public partial class MainWindow
 
     // ---- Theme ----
 
+    static readonly List<Theme> ThemeChoices = [.. Themes.All, Themes.Mine];
+
+    void FillThemes() => ThemeBox.ItemsSource = NightThemeBox.ItemsSource = ThemeChoices;
+
+    static Theme ChoiceOf(string id) => ThemeChoices.FirstOrDefault(t => t.Id == id) ?? ThemeChoices[0];
+
+    void FillTheme()
+    {
+        ThemeBox.SelectedItem = ChoiceOf(Data.Theme);
+        NightBox.IsChecked = Data.NightTheme is not null;
+        NightOptions.Visibility = Data.NightTheme is null ? Visibility.Collapsed : Visibility.Visible;
+        NightThemeBox.SelectedItem = ChoiceOf(Data.NightTheme ?? "");
+        if (!NightFromBox.IsKeyboardFocused) NightFromBox.Text = Data.NightFrom.ToString("HH:mm");
+        if (!NightToBox.IsKeyboardFocused) NightToBox.Text = Data.NightTo.ToString("HH:mm");
+
+        MyColors.Visibility = Data.Theme == Themes.MyId || Data.NightTheme == Themes.MyId ? Visibility.Visible : Visibility.Collapsed;
+        if (MyColors.IsKeyboardFocusWithin) return;
+        var colors = Themes.PartsOf(Themes.Mine);
+        MyColors.ItemsSource = Themes.MyParts.Select(p => new ColorRow(p.Key, p.Name, colors[p.Key], SetColor)).ToList();
+    }
+
     void Theme_Changed(object s, SelectionChangedEventArgs e)
     {
         if (_filling || ThemeBox.SelectedItem is not Theme theme) return;
+        StartMine(theme.Id);
         Data.Theme = theme.Id;
+        ThemeChanged();
+    }
+
+    /// <summary>The first time, the user's own colours start as a copy of the theme they were using.</summary>
+    void StartMine(string id)
+    {
+        if (id != Themes.MyId || Data.MyColors.Count > 0) return;
+        Data.MyColors = Themes.PartsOf(Themes.Current);
+        Themes.SetMine(Data.MyColors);
+    }
+
+    void ThemeChanged()
+    {
         _controller.Save();
-        Themes.Apply(theme.Id);
+        CheckTheme();
         Fill();
+    }
+
+    /// <summary>Changes the theme when it is time to.</summary>
+    public void CheckTheme()
+    {
+        var id = Themes.IdAt(Data, TimeOnly.FromDateTime(DateTime.Now));
+        if (id == Themes.Current.Id) return;
+        Themes.Apply(id);
+        if (!_filling) Fill();
+    }
+
+    void Night_Changed(object s, RoutedEventArgs e)
+    {
+        if (_filling) return;
+        Data.NightTheme = NightBox.IsChecked == true ? (NightThemeBox.SelectedItem as Theme)?.Id ?? "" : null;
+        if (Data.NightTheme is { } night) StartMine(night);
+        ThemeChanged();
+    }
+
+    void NightTime_KeyDown(object s, KeyEventArgs e) { if (e.Key == Key.Enter) Keyboard.Focus(NightBox); }
+
+    void NightTime_Changed(object s, KeyboardFocusChangedEventArgs e)
+    {
+        if (TimeOnly.TryParse(NightFromBox.Text, out var from)) Data.NightFrom = from;
+        if (TimeOnly.TryParse(NightToBox.Text, out var to)) Data.NightTo = to;
+        Dispatcher.BeginInvoke(ThemeChanged);
+    }
+
+    void SetColor(string key, string color)
+    {
+        Data.MyColors[key] = color;
+        Themes.SetMine(Data.MyColors);
+        _controller.Save();
+        Dispatcher.BeginInvoke(() => { MyColors.ItemsSource = null; Fill(); });
+    }
+
+    void PickColor_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is ColorRow row && AskColor(row.Color) is { } color) SetColor(row.Key, color);
+    }
+
+    static string? AskColor(string start)
+    {
+        using var dialog = new System.Windows.Forms.ColorDialog { FullOpen = true, AnyColor = true };
+        if (Themes.TryParse(start, out var c)) dialog.Color = System.Drawing.Color.FromArgb(c.R, c.G, c.B);
+        return dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK ? $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}" : null;
+    }
+
+    // ---- Boxes ----
+
+    void FillBoxes()
+    {
+        static object Pick(ComboBox box, string tag) => box.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == tag) ?? box.Items[^1];
+        BoxesBox.IsChecked = Data.ShowBoxes;
+        BoxOptions.IsEnabled = Data.ShowBoxes;
+        BoxOptions.Opacity = Data.ShowBoxes ? 1 : 0.5;
+        BoxColorBox.SelectedItem = Pick(BoxColorBox, Data.Boxes.Color);
+        BoxPickItem.Content = BoxColorBox.SelectedItem == BoxPickItem ? $"Your own: {Data.Boxes.Color}" : "Pick a colour...";
+        BoxFillBox.SelectedItem = Pick(BoxFillBox, Data.Boxes.Fill.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        BoxLabelBox.SelectedIndex = (int)Data.Boxes.Label;
+        if (!BoxGroups.IsKeyboardFocusWithin)
+            BoxGroups.ItemsSource = Category.All.Where(c => c.Id != Category.Other).Select(c => new BoxRow(c, Data.Boxes, BoxesChanged)).ToList();
+    }
+
+    void Box_Changed(object s, RoutedEventArgs e)
+    {
+        if (_filling) return;
+        Data.ShowBoxes = BoxesBox.IsChecked == true;
+        Data.Boxes.Fill = double.Parse((string)((ComboBoxItem)BoxFillBox.SelectedItem).Tag, System.Globalization.CultureInfo.InvariantCulture);
+        Data.Boxes.Label = (BoxLabel)BoxLabelBox.SelectedIndex;
+        var color = (string)((ComboBoxItem)BoxColorBox.SelectedItem).Tag;
+        if (color != "pick") Data.Boxes.Color = color;
+        else if (s == BoxColorBox)
+            Dispatcher.BeginInvoke(() =>  // after the drop-down has closed
+            {
+                if (AskColor(Data.Boxes.Color) is { } picked) Data.Boxes.Color = picked;
+                BoxesChanged();
+            });
+        BoxesChanged();
+    }
+
+    void BoxesChanged()
+    {
+        _controller.Save();
+        _controller.NotifyChanged();
+        _ = _controller.UnrollLooseAsync();
+    }
+
+    // ---- Parts and wallpapers of presets ----
+
+    Part? ApplyPart => (ApplyPartBox.SelectedItem as PartChoice)?.Part;
+
+    string NameOf(Part part) => part.Group is { } group ? Category.Get(group).Name
+        : Data.Setups.SelectMany(s => s.Setup.Screens).Concat(Data.Presets.SelectMany(p => p.Layout.Setup.Screens)).FirstOrDefault(s => s.Id == part.ScreenId)?.Name ?? "One screen";
+
+    void FillParts()
+    {
+        void Set(ComboBox box, string everything, IEnumerable<Core.Screen> screens)
+        {
+            var selected = (box.SelectedItem as PartChoice)?.Part;
+            List<PartChoice> choices = [new(everything, null)];
+            if (screens.ToList() is { Count: > 1 } several) choices.AddRange(several.Select(s => new PartChoice($"Only {s.Name}", new Part(null, s.Id))));
+            choices.AddRange(Category.All.Where(c => c.Id != Category.Other).Select(c => new PartChoice($"Only {c.Name}", new Part(c.Id, null))));
+            box.ItemsSource = choices;
+            box.SelectedItem = choices.FirstOrDefault(c => c.Part == selected) ?? choices[0];
+        }
+        Set(SavePartBox, "All icons", _controller.Setup.Screens);
+        Set(ApplyPartBox, "Whole preset", Selected?.Layout.Setup.Screens ?? []);
+    }
+
+    void ApplyPart_Changed(object s, SelectionChangedEventArgs e)
+    {
+        if (_filling) return;
+        ForgetEdits(View);
+        DrawMap();
+    }
+
+    void FillWallpaper()
+    {
+        var before = _filling;
+        _filling = true;
+        var files = Selected?.Layout.Wallpaper?.Values.Distinct().ToList();
+        List<WallpaperChoice> choices = [new(files is null ? "Wallpaper: leave as it is" : files.Count == 1 ? $"Wallpaper: {Path.GetFileName(files[0])}" : $"Wallpaper: {files.Count} pictures", WallpaperAction.Leave),
+            new("Keep the current wallpaper", WallpaperAction.Current), new("Choose a picture...", WallpaperAction.Choose)];
+        if (files is not null) choices.Add(new("No wallpaper of its own", WallpaperAction.Drop));
+        WallpaperBox.ItemsSource = choices;
+        WallpaperBox.SelectedIndex = 0;
+        _filling = before;
+    }
+
+    void Wallpaper_Changed(object s, SelectionChangedEventArgs e)
+    {
+        if (_filling || Selected is not { } preset || WallpaperBox.SelectedItem is not WallpaperChoice { Action: var action } || action == WallpaperAction.Leave) return;
+        Dispatcher.BeginInvoke(async () =>
+        {
+            if (action == WallpaperAction.Current) await _controller.KeepWallpaperAsync(preset, null);
+            else if (action == WallpaperAction.Drop) _controller.DropWallpaper(preset);
+            else
+            {
+                var dialog = new OpenFileDialog { Filter = "Pictures|*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.jfif;*.tif;*.tiff;*.heic|All files|*.*", Title = $"Wallpaper for {preset.Name}" };
+                if (dialog.ShowDialog(this) == true) await _controller.KeepWallpaperAsync(preset, dialog.FileName);
+                else FillWallpaper();
+            }
+        });
     }
 
     // ---- Preset files ----

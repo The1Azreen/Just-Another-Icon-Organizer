@@ -1,67 +1,139 @@
 using System.Globalization;
 using System.Windows;
-using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using IconOrganizer.Core;
 using IconOrganizer.Shell;
 
 namespace IconOrganizer.UI;
 
-/// <summary>Draws a labelled box around each group on the desktop itself. The boxes are only a picture: clicks go through them.</summary>
+/// <summary>Draws a labelled box around each group on the desktop itself. Clicks go through a box; clicking its label rolls the group up.</summary>
 sealed class DesktopBoxes : IDisposable
 {
     readonly Controller _controller;
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
-    readonly List<BoxWindow> _windows = [];
-    string _setup = "";
+    readonly List<LayeredWindow> _frames = [], _labels = [];
+    string _drawn = "";
     bool _peeking;
 
     public DesktopBoxes(Controller controller)
     {
         _controller = controller;
         _controller.Changed += Update;
-        Themes.Changed += Redraw;
+        Themes.Changed += Update;
         _timer.Tick += async (_, _) => await FollowAsync();
         Update();
     }
 
+    BoxStyle Style => _controller.Data.Boxes;
+
     void Update()
     {
         if (!_controller.Data.ShowBoxes) { Remove(); return; }
-        if (_setup != _controller.Setup.Key || _windows.Count == 0) Build();
+        if (!_timer.IsEnabled)
+        {
+            DesktopLayer.Watch(Restack);
+            _timer.Start();
+        }
         Draw(_controller.Desktop);
-    }
-
-    void Build()
-    {
-        Remove();
-        _setup = _controller.Setup.Key;
-        foreach (var screen in _controller.Setup.Screens) _windows.Add(new BoxWindow(screen));
-        DesktopLayer.Watch(Restack);
-        Restack();
-        _timer.Start();
     }
 
     void Remove()
     {
-        if (_windows.Count == 0) return;
+        if (!_timer.IsEnabled) return;
         _timer.Stop();
         DesktopLayer.Unwatch();
-        foreach (var w in _windows) w.Close();
-        _windows.Clear();
+        foreach (var w in _frames.Concat(_labels)) w.Dispose();
+        _frames.Clear();
+        _labels.Clear();
+        _drawn = "";
     }
 
-    void Restack() => DesktopLayer.Restack(_windows.Select(w => w.Handle).ToList());
+    void Restack() => DesktopLayer.Restack(_frames.Concat(_labels).Select(w => w.Handle).ToList());
 
     void Draw(DesktopSnapshot desktop)
     {
-        var show = DesktopLayer.IconsVisible;
-        var boxes = show ? GroupBoxes.Find(desktop, k => _controller.Kinds.GetValueOrDefault(k)?.Category, _controller.Data.Sort, _controller.Setup) : [];
-        foreach (var w in _windows) w.Show(boxes.Where(b => b.ScreenId == w.Screen.Id).ToList());
+        var boxes = (DesktopLayer.IconsVisible ? _controller.FindBoxes(desktop) : [])
+            .Select(b => (Box: b, Rolled: b.Icons(desktop, _controller.CategoryOf).Any(_controller.IsRolled))).ToList();
+        var state = $"{string.Join("|", boxes)}/{Style.Fill}/{Style.Color}/{Style.Label}/{string.Join(",", Themes.Current.Colors.Values)}";
+        if (state == _drawn) return;
+        _drawn = state;
+
+        var open = boxes.Where(b => !b.Rolled).ToList();
+        var labelled = Style.Label == BoxLabel.None ? [] : boxes;
+        Resize(_frames, open.Count, clickThrough: true);
+        Resize(_labels, labelled.Count, clickThrough: false);
+        for (var i = 0; i < open.Count; i++)
+        {
+            var b = open[i].Box.Bounds;
+            _frames[i].Show(Picture(b.W, b.H, Scale(open[i].Box), (dc, w, h) => DrawFrame(dc, open[i].Box, w, h)), b.X, b.Y);
+        }
+        for (var i = 0; i < labelled.Count; i++) ShowLabel(_labels[i], labelled[i].Box, labelled[i].Rolled);
+        Restack();
     }
 
-    void Redraw() { foreach (var w in _windows) w.InvalidateVisual(); }
+    static void Resize(List<LayeredWindow> windows, int count, bool clickThrough)
+    {
+        for (; windows.Count > count; windows.RemoveAt(windows.Count - 1)) windows[^1].Dispose();
+        while (windows.Count < count) windows.Add(new LayeredWindow("Icon group boxes", clickThrough));
+    }
+
+    double Scale(GroupBox box) => (_controller.Setup.Screens.FirstOrDefault(s => s.Id == box.ScreenId)?.Dpi ?? 96) / 96.0;
+
+    static Brush Resource(string key) => (Brush)Application.Current.FindResource(key);
+
+    Brush Color(GroupBox box) => Style.Color switch
+    {
+        "" => DesktopMap.Frozen(Category.Get(box.Category).Color),
+        "accent" => Resource("Pink"),
+        var color => Themes.TryParse(color, out var c) ? new SolidColorBrush(c) : Brushes.White,
+    };
+
+    void DrawFrame(DrawingContext dc, GroupBox box, double w, double h)
+    {
+        var r = new Rect(2, 2, w - 4, h - 4);
+        dc.PushOpacity(Style.Fill);
+        dc.DrawRectangle(Color(box), null, r);
+        dc.Pop();
+        dc.DrawRectangle(null, new Pen(Color(box), 1.5), r);
+    }
+
+    void ShowLabel(LayeredWindow window, GroupBox box, bool rolled)
+    {
+        var scale = Scale(box);
+        var font = new Typeface((FontFamily)Application.Current.FindResource("PixelBold"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+        var text = new FormattedText(Category.Get(box.Category).Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, font, 12, Resource("TitleText"), scale)
+            { MaxTextWidth = Math.Max(10, box.Bounds.W / scale - 28), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
+        int w = (int)Math.Ceiling((text.Width + 24) * scale), h = (int)Math.Ceiling((text.Height + 4) * scale), edge = (int)scale;
+        var b = box.Bounds;
+        var x = Style.Label is BoxLabel.BottomRight or BoxLabel.TopRight ? b.Right - edge - w : b.X + edge;
+        var y = Style.Label is BoxLabel.TopLeft or BoxLabel.TopRight ? b.Y + edge : b.Bottom - edge - h;
+        window.Clicked = () => _ = _controller.ToggleRollAsync(box);
+        window.Show(Picture(w, h, scale, (dc, width, height) =>
+        {
+            dc.DrawRectangle(Resource("Title"), new Pen(Color(box), 1.5), new Rect(0.75, 0.75, width - 1.5, height - 1.5));
+            var middle = height / 2;
+            // Points down when open, right when rolled up.
+            dc.DrawGeometry(Color(box), null, Geometry.Parse(rolled
+                ? string.Create(CultureInfo.InvariantCulture, $"M7,{middle - 4} L11,{middle} L7,{middle + 4} Z")
+                : string.Create(CultureInfo.InvariantCulture, $"M5,{middle - 2} L13,{middle - 2} L9,{middle + 2} Z")));
+            dc.DrawText(text, new Point(18, 2));
+        }), x, y);
+    }
+
+    static BitmapSource Picture(int w, int h, double scale, Action<DrawingContext, double, double> draw)
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.PushTransform(new ScaleTransform(scale, scale));
+            draw(dc, w / scale, h / scale);
+        }
+        var picture = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+        picture.Render(visual);
+        return picture;
+    }
 
     /// <summary>Follows icons that are dragged around, which can only happen while the desktop is in front.</summary>
     async Task FollowAsync()
@@ -72,7 +144,7 @@ sealed class DesktopBoxes : IDisposable
         try
         {
             var desktop = await _controller.PeekAsync();
-            if (_windows.Count > 0) Draw(desktop);
+            if (_timer.IsEnabled) Draw(desktop);
         }
         catch (Exception e) { System.Diagnostics.Trace.WriteLine($"Can't follow the icons: {e.Message}"); }
         finally { _peeking = false; }
@@ -81,59 +153,7 @@ sealed class DesktopBoxes : IDisposable
     public void Dispose()
     {
         _controller.Changed -= Update;
-        Themes.Changed -= Redraw;
+        Themes.Changed -= Update;
         Remove();
-    }
-
-    sealed class BoxWindow : Window
-    {
-        List<GroupBox> _boxes = [];
-        public Core.Screen Screen { get; }
-        public nint Handle { get; }
-
-        public BoxWindow(Core.Screen screen)
-        {
-            Screen = screen;
-            Title = "Icon group boxes";
-            (WindowStyle, ResizeMode, AllowsTransparency, Background) = (WindowStyle.None, ResizeMode.NoResize, true, Brushes.Transparent);
-            (ShowInTaskbar, ShowActivated, Focusable, IsHitTestVisible) = (false, false, false, false);
-            (WindowStartupLocation, Left, Top, Width, Height) = (WindowStartupLocation.Manual, 0, 0, 1, 1);
-            Handle = new WindowInteropHelper(this).EnsureHandle();
-            DesktopLayer.MakeGhost(Handle);
-            // Moving to a screen with another scale makes WPF resize the window, so set the size again after that.
-            DesktopLayer.Place(Handle, screen.Bounds);
-            Show();
-            DesktopLayer.Place(Handle, screen.Bounds);
-        }
-
-        public void Show(List<GroupBox> boxes)
-        {
-            if (boxes.SequenceEqual(_boxes)) return;
-            _boxes = boxes;
-            InvalidateVisual();
-        }
-
-        protected override void OnRender(DrawingContext dc)
-        {
-            var dpi = VisualTreeHelper.GetDpi(this);
-            var font = new Typeface((FontFamily)FindResource("PixelBold"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-            foreach (var box in _boxes)
-            {
-                var kind = Category.Get(box.Category);
-                var color = DesktopMap.Frozen(kind.Color);
-                var r = new Rect((box.Bounds.X - Screen.Bounds.X) / dpi.DpiScaleX, (box.Bounds.Y - Screen.Bounds.Y) / dpi.DpiScaleY,
-                    box.Bounds.W / dpi.DpiScaleX, box.Bounds.H / dpi.DpiScaleY);
-                r.Inflate(-2, -2);
-                dc.PushOpacity(0.12);
-                dc.DrawRectangle(color, null, r);
-                dc.Pop();
-                dc.DrawRectangle(null, new Pen(color, 1.5), r);
-                var text = new FormattedText(kind.Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, font, 12, (Brush)FindResource("TitleText"), dpi.PixelsPerDip)
-                    { MaxTextWidth = Math.Max(10, r.Width - 10), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
-                var tab = new Rect(r.X, r.Bottom - text.Height - 3, Math.Min(r.Width, text.Width + 10), text.Height + 3);
-                dc.DrawRectangle((Brush)FindResource("Title"), new Pen(color, 1.5), tab);
-                dc.DrawText(text, new Point(tab.X + 5, tab.Y + 1.5));
-            }
-        }
     }
 }

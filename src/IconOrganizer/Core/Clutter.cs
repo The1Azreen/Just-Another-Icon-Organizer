@@ -1,7 +1,20 @@
 namespace IconOrganizer.Core;
 
-/// <summary>A shortcut that may be thrown away, and why. Shortcuts with the same group do the same thing.</summary>
+/// <summary>A shortcut that may be thrown away, and why. Shortcuts with the same group above 0 do the same thing; -1 means unused.</summary>
 public sealed record ClutterItem(string Key, string Name, string Reason, int Group);
+
+/// <summary>How often something was opened, and when last (UTC).</summary>
+public readonly record struct Usage(int Count, DateTime Last)
+{
+    public Usage And(Usage other) => new(Math.Max(Count, other.Count), Last > other.Last ? Last : other.Last);
+
+    /// <summary>What a shortcut starts. With arguments, the program alone says nothing about the shortcut.</summary>
+    public static string Start(string target, string arguments) => arguments.Length == 0 ? target : $"{target} {arguments}";
+
+    /// <summary>How a desktop icon was used, also when its program was opened from the Start menu or the taskbar.</summary>
+    public static Usage Of(AppInfo info, IReadOnlyDictionary<string, Usage> known) =>
+        known.GetValueOrDefault(info.Key).And(known.GetValueOrDefault(Start(info.Target, info.Arguments))).And(known.GetValueOrDefault(info.AppId));
+}
 
 /// <summary>Finds shortcuts that lead nowhere and shortcuts that do the same as another one.</summary>
 public static class ClutterFinder
@@ -24,6 +37,18 @@ public static class ClutterFinder
         }
         return result;
     }
+
+    /// <summary>
+    /// Shortcuts to programs that were last opened before a date, as far as Windows knows. A program without
+    /// any record is left out: some start by themselves or through a launcher, so that proves nothing.
+    /// </summary>
+    public static List<ClutterItem> FindUnused(IEnumerable<AppInfo> icons, IReadOnlyDictionary<string, Usage> usage, IReadOnlySet<string> running, DateTime since) => icons
+        // Windows doesn't keep count for web addresses and games in launchers. A new shortcut hasn't had its chance yet.
+        .Where(i => i.Key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && i.Target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && i.Created < since)
+        .Where(i => !running.Any(r => Path.GetFileNameWithoutExtension(i.Target).Equals(r, StringComparison.OrdinalIgnoreCase)
+            || i.Arguments.Contains(r + ".exe", StringComparison.OrdinalIgnoreCase)))
+        .Select(i => (Info: i, Usage.Of(i, usage).Last)).Where(i => i.Last != default && i.Last < since).OrderBy(i => i.Last).ThenBy(i => i.Info.Name, StringComparer.CurrentCultureIgnoreCase)
+        .Select(i => new ClutterItem(i.Info.Key, i.Info.Name, $"Last opened {i.Last.ToLocalTime():d MMM yyyy}", -1)).ToList();
 
     public static bool IsShortcut(string key) =>
         key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || key.EndsWith(".url", StringComparison.OrdinalIgnoreCase);

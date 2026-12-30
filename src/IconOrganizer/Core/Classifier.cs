@@ -11,6 +11,8 @@ public sealed record AppInfo
     /// <summary>Where a shortcut leads: a path, or a web/launcher address.</summary>
     public string Target { get; init; } = "";
     public string Arguments { get; init; } = "";
+    /// <summary>The id a shortcut gives its program for the taskbar. Windows counts use under it.</summary>
+    public string AppId { get; init; } = "";
     public string Company { get; init; } = "";
     public string Product { get; init; } = "";
     public string Description { get; init; } = "";

@@ -24,7 +24,7 @@ public partial class MainWindow
     }
 
     Dictionary<string, Pt> Plan() => Edits
-        ?? (NavSort.IsChecked == true ? _controller.PlanSort().Targets : Selected is { } p ? _controller.PlanLayout(p.Layout).Targets : []);
+        ?? (NavSort.IsChecked == true ? _controller.PlanSort().Targets : Selected is { } p ? _controller.PlanLayout(_controller.Only(p.Layout, ApplyPart)).Targets : []);
 
     void DrawMap()
     {

@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using IconOrganizer.Core;
 
 namespace IconOrganizer.Shell;
 
@@ -31,20 +30,6 @@ static class DesktopLayer
         var name = new char[64];
         var length = GetClassName(GetForegroundWindow(), name, name.Length);
         return new string(name, 0, length) is "Progman" or "WorkerW";
-    }
-
-    /// <summary>Makes a window ignore the mouse and stay out of Alt+Tab.</summary>
-    public static void MakeGhost(nint window)
-    {
-        const int exStyle = -20;
-        const long transparent = 0x20, toolWindow = 0x80, noActivate = 0x8000000;
-        SetWindowLongPtr(window, exStyle, (nint)(GetWindowLongPtr(window, exStyle) | transparent | toolWindow | noActivate));
-    }
-
-    public static void Place(nint window, Box b)
-    {
-        const uint noZOrder = 0x4, noActivate = 0x10;
-        SetWindowPos(window, 0, b.X, b.Y, b.W, b.H, noZOrder | noActivate);
     }
 
     /// <summary>Puts the windows right above the icons.</summary>
@@ -85,7 +70,6 @@ static class DesktopLayer
     [DllImport("user32.dll")] static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] static extern nint GetWindow(nint window, uint which);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern nint GetWindowLongPtr(nint window, int index);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern nint SetWindowLongPtr(nint window, int index, nint value);
     [DllImport("user32.dll")] static extern bool SetWindowPos(nint window, nint after, int x, int y, int w, int h, uint flags);
     [DllImport("user32.dll")] static extern nint SetWinEventHook(uint min, uint max, nint module, WinEvent callback, uint process, uint thread, uint flags);
     [DllImport("user32.dll")] static extern bool UnhookWinEvent(nint hook);

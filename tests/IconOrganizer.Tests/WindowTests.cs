@@ -18,8 +18,9 @@ public class WindowTests
             var folder = Path.Combine(Path.GetTempPath(), "jaio-" + Guid.NewGuid().ToString("N"));
             try
             {
-                var app = new App();
-                app.InitializeComponent();
+                // Not the real App: that one would start up fully, with the user's own desktop and data.
+                var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/JustAnotherIconOrganizer;component/UI/Theme.xaml") });
                 SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(app.Dispatcher));
                 using var controller = new Controller(new Store(folder), false,
                     new Platform(() => Both, () => Desktop(Icon("a", 23, 2)), _ => { }, () => false, () => DateTime.Now));
@@ -38,12 +39,16 @@ public class WindowTests
                 var window = new MainWindow(controller) { Left = -30000, ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual };
                 window.Show();
                 DragOnTheMap(window, controller);
-                foreach (var theme in Themes.All)
+                var launcher = new Launcher(controller) { Opacity = 0, ShowActivated = false };
+                launcher.Show();
+                launcher.UpdateLayout();
+                launcher.Close();
+                foreach (var theme in Themes.All.Append(Themes.Mine))
                 {
                     // Every theme must bring its own value for every colour.
                     Assert.Equal(Themes.All[0].Colors.Keys.Order(), theme.Colors.Keys.Order());
                     Themes.Apply(theme.Id);
-                    foreach (var page in new[] { "NavPresets", "NavSort", "NavScreens", "NavAuto", "NavClean", "NavSettings" })
+                    foreach (var page in new[] { "NavPresets", "NavSort", "NavScreens", "NavAuto", "NavClean", "NavBoxes", "NavSettings" })
                     {
                         ((System.Windows.Controls.RadioButton)window.FindName(page)).IsChecked = true;
                         window.UpdateLayout();

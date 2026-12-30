@@ -26,6 +26,7 @@ public partial class MainWindow : Window
 
     /// <summary>The user closed the window and doesn't want the app to stay in the tray.</summary>
     public event Action? CloseRequested;
+    public event Action? LaunchRequested;
 
     AppData Data => _controller.Data;
     Preset? Selected => (PresetList.SelectedItem as PresetRow)?.Preset;
@@ -34,9 +35,10 @@ public partial class MainWindow : Window
     {
         _controller = controller;
         _filling = true;
-        Themes.Apply(Data.Theme);
+        Themes.SetMine(Data.MyColors);
+        Themes.Apply(Themes.IdAt(Data, TimeOnly.FromDateTime(DateTime.Now)));
         InitializeComponent();
-        ThemeBox.ItemsSource = Themes.All;
+        FillThemes();
         CutWindowButtons();
         _filling = false;
 
@@ -73,6 +75,7 @@ public partial class MainWindow : Window
 
     public void Open()
     {
+        if (HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.CompositionTarget is { } target) target.RenderMode = RenderMode.Default;
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
@@ -85,9 +88,19 @@ public partial class MainWindow : Window
         if (_quitting) return;
         e.Cancel = true;
         Hide();
-        if (Data.CloseToTray) return;
+        if (Data.CloseToTray) { Trim(); return; }
         _quitting = true;
         Dispatcher.BeginInvoke(() => CloseRequested?.Invoke());
+    }
+
+    /// <summary>Gives back the memory that is only needed to draw the window.</summary>
+    public void Trim()
+    {
+        if (HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.CompositionTarget is { } target) target.RenderMode = RenderMode.SoftwareOnly;
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+        {
+            if (!IsVisible) GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        });
     }
 
     void CutWindowButtons()
@@ -143,8 +156,9 @@ public partial class MainWindow : Window
             PlaceNewBox.IsChecked = Data.PlaceNewIcons;
             TrayBox.IsChecked = Data.CloseToTray;
             AnimateBox.IsChecked = Data.Animate;
-            BoxesBox.IsChecked = Data.ShowBoxes;
-            ThemeBox.SelectedItem = Themes.Current;
+            FillBoxes();
+            FillTheme();
+            UnusedBox.SelectedItem = UnusedBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == Data.UnusedMonths.ToString()) ?? UnusedBox.Items[0];
             if (!HotkeyList.IsKeyboardFocusWithin) FillHotkeys();
             if (!TriggerList.IsKeyboardFocusWithin) FillTriggers();
         }
@@ -157,11 +171,12 @@ public partial class MainWindow : Window
     {
         var selected = Selected?.Id;
         var rows = Data.Presets.OrderByDescending(p => p.Layout.SavedAt)
-            .Select(p => new PresetRow(p, p.Name, $"{p.Layout.Icons.Count} icons on {p.Layout.Setup.Describe()}", p.Layout.SavedAt.ToString("d MMM yyyy HH:mm"))).ToList();
+            .Select(p => new PresetRow(p, p.Name, $"{(p.Part is { } part ? NameOf(part) + ": " : "")}{p.Layout.Icons.Count} icons on {p.Layout.Setup.Describe()}", p.Layout.SavedAt.ToString("d MMM yyyy HH:mm"))).ToList();
         PresetList.ItemsSource = rows;
         PresetList.SelectedItem = rows.FirstOrDefault(r => r.Preset.Id == selected);
         NoPresets.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (!NewName.IsKeyboardFocused && NewName.Text.Length == 0) NewName.Text = SuggestName();
+        FillParts();
         ShowPresetActions();
     }
 
@@ -175,6 +190,7 @@ public partial class MainWindow : Window
     {
         PresetActions.Visibility = Selected is null ? Visibility.Collapsed : Visibility.Visible;
         if (Selected is { } p && !RenameBox.IsKeyboardFocused) RenameBox.Text = p.Name;
+        FillWallpaper();
         ResetDelete();
     }
 
@@ -251,6 +267,7 @@ public partial class MainWindow : Window
         ScreensPage.Visibility = If(NavScreens.IsChecked);
         AutoPage.Visibility = If(NavAuto.IsChecked);
         CleanPage.Visibility = If(NavClean.IsChecked);
+        BoxesPage.Visibility = If(NavBoxes.IsChecked);
         SettingsPage.Visibility = If(NavSettings.IsChecked);
         StopDrawing();
         DrawMap();
@@ -280,7 +297,7 @@ public partial class MainWindow : Window
         if (name.Length == 0) name = SuggestName();
         NewName.Text = "";
         Preset? saved = null;
-        await Busy(async () => saved = await _controller.SavePresetAsync(name));
+        await Busy(async () => saved = await _controller.SavePresetAsync(name, (SavePartBox.SelectedItem as PartChoice)?.Part));
         NewName.Text = SuggestName();
         PresetList.SelectedItem = PresetList.Items.Cast<PresetRow>().FirstOrDefault(r => r.Preset == saved);
     }
@@ -290,6 +307,10 @@ public partial class MainWindow : Window
     void Preset_Selected(object s, SelectionChangedEventArgs e)
     {
         if (_filling) return;
+        _filling = true;
+        ApplyPartBox.SelectedIndex = 0;
+        FillParts();
+        _filling = false;
         ShowPresetActions();
         DrawMap();
     }
@@ -305,8 +326,8 @@ public partial class MainWindow : Window
         if (Selected is not { } p) return;
         await Busy(async () =>
         {
-            if (Edits is { } plan) { if (await _controller.ApplyPlanAsync(plan, $"Applied \"{p.Name}\" with your changes")) ForgetEdits(View); }
-            else await _controller.ApplyPresetAsync(p);
+            if (Edits is { } plan) { if (await _controller.ApplyPlanAsync(plan, $"Applied \"{p.Name}\" with your changes", p.Layout.Wallpaper)) ForgetEdits(View); }
+            else await _controller.ApplyPresetAsync(p, ApplyPart);
         });
     }
 
@@ -413,11 +434,9 @@ public partial class MainWindow : Window
         Data.PlaceNewIcons = PlaceNewBox.IsChecked == true;
         Data.CloseToTray = TrayBox.IsChecked == true;
         Data.Animate = AnimateBox.IsChecked == true;
-        Data.ShowBoxes = BoxesBox.IsChecked == true;
         if (s == AutostartBox) Autostart.Enabled = AutostartBox.IsChecked == true;
         _controller.Save();
         UpdateAnimation();
-        if (s == BoxesBox) _controller.NotifyChanged();
     }
 
     void Folder_Click(object s, RoutedEventArgs e)

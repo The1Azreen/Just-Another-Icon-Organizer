@@ -59,7 +59,63 @@ public static class Themes
     public static Theme Current { get; private set; } = All[0];
     public static event Action? Changed;
 
-    public static Theme Get(string id) => All.FirstOrDefault(t => t.Id == id) ?? All[0];
+    public const string MyId = "custom";
+    /// <summary>What can be picked for the user's own theme, and what it colours.</summary>
+    public static readonly IReadOnlyList<(string Key, string Name)> MyParts =
+        [("Back", "Background"), ("Panel", "Windows"), ("Frame", "Frames"), ("Text", "Text"), ("Second", "Small text"), ("Accent", "Highlights"), ("Button", "Buttons")];
+    public static Theme Mine { get; private set; } = BuildMine(new Dictionary<string, string>());
+
+    public static Theme Get(string id) => id == MyId ? Mine : All.FirstOrDefault(t => t.Id == id) ?? All[0];
+
+    /// <summary>The theme for a time of day.</summary>
+    public static string IdAt(Core.AppData data, TimeOnly now) => data.NightTheme is { } night && now.IsBetween(data.NightFrom, data.NightTo) ? night : data.Theme;
+
+    /// <summary>The colours of a theme in the parts the user can pick, to start from.</summary>
+    public static Dictionary<string, string> PartsOf(Theme t) => new()
+    {
+        ["Back"] = t.Sky[^1], ["Panel"] = t.Colors["Panel"], ["Frame"] = t.Colors["Frame"], ["Text"] = t.Colors["Gold"],
+        ["Second"] = t.Colors["Teal"], ["Accent"] = t.Colors["Pink"], ["Button"] = t.Colors["ButtonFace"],
+    };
+
+    /// <summary>Makes a whole theme from the few colours the user picked. The rest is mixed so that text stays readable.</summary>
+    public static Theme BuildMine(IReadOnlyDictionary<string, string> picked)
+    {
+        var parts = PartsOf(All[0]);
+        foreach (var (key, color) in picked) if (parts.ContainsKey(key) && TryParse(color, out _)) parts[key] = color;
+        string back = parts["Back"], panel = parts["Panel"], text = parts["Text"], accent = parts["Accent"], button = parts["Button"];
+        var dark = Light(panel) < 0.5;
+        string ink = Mix(panel, dark ? "#000000" : "#FFFFFF", 0.35), shade = Mix(accent, "#000000", 0.45);
+        var on = Contrast(accent);
+        return new(MyId, "My colours", Backdrop.Stars, [Mix(back, "#000000", dark ? 0.5 : 0.1), back], [text, accent, parts["Second"], text, parts["Frame"]], [Mix(accent, "#FFFFFF", 0.6), accent],
+            Make(panel, Mix(panel, text, 0.15), ink, text, Mix(text, panel, 0.3), parts["Second"], parts["Frame"], accent, on, button, shade, Contrast(button), accent, on,
+                ("LogoEdge", dark ? "#FFFFFF" : "#1B1B1B"), ("Strong", Contrast(ink)), ("Field", Mix(panel, dark ? "#000000" : "#FFFFFF", 0.65)),
+                ("Shadow", Mix(back, "#000000", 0.6)), ("ButtonOff", Mix(button, panel, 0.45)), ("MapBack", Mix(panel, dark ? "#000000" : "#FFFFFF", 0.5))));
+    }
+
+    static double Light(string color) => Parse(color) is var c ? (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255 : 0;
+    static string Contrast(string color) => Light(color) > 0.5 ? "#141414" : "#FFFFFF";
+
+    static string Mix(string a, string b, double share)
+    {
+        Color x = Parse(a), y = Parse(b);
+        byte M(byte p, byte q) => (byte)Math.Round(p + (q - p) * share);
+        return $"#{M(x.R, y.R):X2}{M(x.G, y.G):X2}{M(x.B, y.B):X2}";
+    }
+
+    public static bool TryParse(string color, out Color result)
+    {
+        result = default;
+        if (color.Length != 7 || color[0] != '#' || !uint.TryParse(color.AsSpan(1), System.Globalization.NumberStyles.AllowHexSpecifier, null, out _)) return false;
+        result = Parse(color);
+        return true;
+    }
+
+    /// <summary>Uses the user's own colours from now on.</summary>
+    public static void SetMine(IReadOnlyDictionary<string, string> picked)
+    {
+        Mine = BuildMine(picked);
+        if (Current.Id == MyId) Apply(MyId);
+    }
 
     /// <summary>Colours everything. Must have been called once before a window is made.</summary>
     public static void Apply(string id)

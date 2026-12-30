@@ -25,8 +25,8 @@ public static class AppInspector
                 case ".url":
                     return info with { Target = UrlOf(icon.Key) };
                 case ".lnk":
-                    var (target, args) = ReadShortcut(icon.Key);
-                    return Describe(info with { Target = target, Arguments = args }, target);
+                    var (target, args, appId) = ReadShortcut(icon.Key);
+                    return Describe(info with { Target = target, Arguments = args, AppId = appId }, target);
                 case ".exe":
                     return Describe(info, icon.Key);
             }
@@ -69,7 +69,7 @@ public static class AppInspector
     static string UrlOf(string file) =>
         File.ReadLines(file).Take(50).FirstOrDefault(l => l.StartsWith("URL=", StringComparison.OrdinalIgnoreCase))?[4..].Trim() ?? "";
 
-    static (string Target, string Arguments) ReadShortcut(string file)
+    internal static (string Target, string Arguments, string AppId) ReadShortcut(string file)
     {
         var link = (IShellLinkW)new ShellLink();
         try
@@ -79,8 +79,17 @@ public static class AppInspector
             var args = new StringBuilder(2048);
             link.GetPath(target, target.Capacity, 0, 0);
             link.GetArguments(args, args.Capacity);
-            return (Environment.ExpandEnvironmentVariables(target.ToString()), args.ToString());
+            return (Environment.ExpandEnvironmentVariables(target.ToString()), args.ToString(), AppIdOf((IPropertyStore)link));
         }
         finally { Marshal.ReleaseComObject(link); }
+    }
+
+    static string AppIdOf(IPropertyStore properties)
+    {
+        const short text = 31;  // VT_LPWSTR
+        var key = new PROPERTYKEY { Set = new("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Id = 5 };  // System.AppUserModel.ID
+        if (properties.GetValue(key, out var value) != 0) return "";
+        try { return value.Type == text ? Marshal.PtrToStringUni(value.Pointer) ?? "" : ""; }
+        finally { Native.PropVariantClear(ref value); }
     }
 }

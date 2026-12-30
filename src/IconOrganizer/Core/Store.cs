@@ -8,6 +8,35 @@ public sealed class Preset
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "";
     public Layout Layout { get; set; } = new();
+    /// <summary>The preset only holds this part of the desktop.</summary>
+    public Part? Part { get; set; }
+}
+
+/// <summary>One group or one screen, for saving or applying only that.</summary>
+public sealed record Part(string? Group, string? ScreenId);
+
+public enum BoxLabel { BottomLeft, BottomRight, TopLeft, TopRight, None }
+
+/// <summary>How the boxes on the desktop look.</summary>
+public sealed class BoxStyle
+{
+    public double Fill { get; set; } = 0.12;
+    /// <summary>Empty for the group's own colour, "accent" for the theme's, or a colour such as "#FFFFFF".</summary>
+    public string Color { get; set; } = "";
+    public BoxLabel Label { get; set; }
+    /// <summary>Groups that get no box.</summary>
+    public List<string> Hidden { get; set; } = [];
+}
+
+/// <summary>Icons of rolled up groups. They are moved off the screens, and everything else acts as if they were at home.</summary>
+public sealed class RolledUp
+{
+    public Dictionary<string, Pt> Home { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public string SetupKey { get; set; } = "";
+    /// <summary>The icons really are off the screens now. They are put back while the app isn't running.</summary>
+    public bool Parked { get; set; }
+    /// <summary>Whether "Align icons to grid" was on. Explorer pulls icons back onto the screen when it is.</summary>
+    public bool SnapToGrid { get; set; } = true;
 }
 
 public enum NewSetupAction { Ask, FitPrevious, Nothing }
@@ -30,6 +59,16 @@ public sealed class AppData
     public Dictionary<string, string> Hotkeys { get; set; } = [];
     /// <summary>Draw a labelled box around each group on the desktop itself.</summary>
     public bool ShowBoxes { get; set; }
+    public BoxStyle Boxes { get; set; } = new();
+    public RolledUp Rolled { get; set; } = new();
+    /// <summary>List shortcuts that weren't opened for this many months; 0 for none.</summary>
+    public int UnusedMonths { get; set; } = 3;
+    /// <summary>The user's own colours for the "custom" theme.</summary>
+    public Dictionary<string, string> MyColors { get; set; } = [];
+    /// <summary>Another theme between two times; null for none.</summary>
+    public string? NightTheme { get; set; }
+    public TimeOnly NightFrom { get; set; } = new(19, 0);
+    public TimeOnly NightTo { get; set; } = new(7, 0);
     public string Theme { get; set; } = "";
     /// <summary>Layouts from before each change, newest last.</summary>
     public List<Layout> Undo { get; set; } = [];
@@ -63,6 +102,7 @@ public sealed class Store(string folder)
             System.IO.File.Copy(File, File + ".broken", true);  // keep it, in case it can be repaired by hand
         data ??= Read(Backup) ?? new AppData();
         data.Overrides = new Dictionary<string, string>(data.Overrides, StringComparer.OrdinalIgnoreCase);
+        data.Rolled.Home = new Dictionary<string, Pt>(data.Rolled.Home, StringComparer.OrdinalIgnoreCase);
         data.Sort.Normalize();
         return data;
     }

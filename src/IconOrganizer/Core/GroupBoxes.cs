@@ -1,7 +1,12 @@
 namespace IconOrganizer.Core;
 
 /// <summary>A box around icons of one group, in screen coordinates.</summary>
-public sealed record GroupBox(string ScreenId, string Category, Box Bounds);
+public sealed record GroupBox(string ScreenId, string Category, Box Bounds)
+{
+    /// <summary>The group's icons inside the box.</summary>
+    public List<string> Icons(DesktopSnapshot desktop, Func<string, string?> categoryOf) =>
+        desktop.Icons.Where(i => Bounds.Contains(i.Pos) && categoryOf(i.Key) == Category).Select(i => i.Key).ToList();
+}
 
 /// <summary>Finds where the groups are on the desktop, so a box can be drawn around each.</summary>
 public static class GroupBoxes
