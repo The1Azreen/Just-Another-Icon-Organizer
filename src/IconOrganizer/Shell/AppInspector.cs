@@ -14,6 +14,7 @@ public static class AppInspector
         if (icon.Key.StartsWith("::", StringComparison.Ordinal)) return info;
         try
         {
+            info = info with { Created = File.GetCreationTimeUtc(icon.Key) };
             if (Directory.Exists(icon.Key)) return info with { IsFolder = true };
             // Never download a cloud-only file just to sort it.
             const FileAttributes cloudOnly = (FileAttributes)0x400000 | FileAttributes.Offline;

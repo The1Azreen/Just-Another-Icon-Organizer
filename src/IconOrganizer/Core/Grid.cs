@@ -39,6 +39,18 @@ public sealed class Grid
         Math.Clamp((int)Math.Round((p.X - Screen.Work.X - _offsetX) / _cellW), 0, Cols - 1),
         Math.Clamp((int)Math.Round((p.Y - Screen.Work.Y - TopMargin) / _cellH), 0, Rows - 1));
 
+    /// <summary>The cell a point is inside of. <see cref="CellOf"/> is for icon positions instead.</summary>
+    public Cell CellUnder(Pt p) => new(
+        Math.Clamp((int)Math.Floor((p.X - Screen.Work.X) / _cellW), 0, Cols - 1),
+        Math.Clamp((int)Math.Floor((p.Y - Screen.Work.Y) / _cellH), 0, Rows - 1));
+
+    /// <summary>The whole cell in screen coordinates, including the room for the icon's name.</summary>
+    public Box CellBox(Cell c)
+    {
+        int x = Screen.Work.X + (int)(c.Col * _cellW), y = Screen.Work.Y + (int)(c.Row * _cellH);
+        return new Box(x, y, CellW, CellH);
+    }
+
     public bool Has(Cell c) => c.Col >= 0 && c.Col < Cols && c.Row >= 0 && c.Row < Rows;
 
     /// <summary>All cells in Explorer's own filling order: down each column, then the next column.</summary>
@@ -53,7 +65,7 @@ public sealed class Grid
 /// <summary>The grids of every screen in a setup, plus which cells are taken.</summary>
 public sealed class Board
 {
-    readonly HashSet<(string Screen, Cell Cell)> _taken = [];
+    readonly HashSet<(string Screen, Cell Cell)> _taken = [], _reserved = [];
 
     public DisplaySetup Setup { get; }
     public List<Grid> Grids { get; }
@@ -69,7 +81,10 @@ public sealed class Board
     public Grid GridAt(Pt p) => Grids.MinBy(g => g.Screen.Bounds.DistanceSquared(p))!;
     public Grid? GridOf(string? screenId) => Grids.FirstOrDefault(g => g.Screen.Id == screenId);
 
-    public bool IsFree(Grid g, Cell c) => !_taken.Contains((g.Screen.Id, c));
+    public bool IsFree(Grid g, Cell c) => !_taken.Contains((g.Screen.Id, c)) && !_reserved.Contains((g.Screen.Id, c));
+
+    /// <summary>Keeps a cell out of the way of other groups. It is still used when nothing else is left.</summary>
+    public void Reserve(Grid g, Cell c) => _reserved.Add((g.Screen.Id, c));
     public bool Take(Grid g, Cell c) => _taken.Add((g.Screen.Id, c));
 
     /// <summary>Takes the cell under a position; false if another icon is already there.</summary>
@@ -92,10 +107,11 @@ public sealed class Board
     /// <summary>Takes the first free cell on the first screen with room, trying <paramref name="first"/> before the others.</summary>
     public Pt? TakeFirstFree(Grid first)
     {
-        foreach (var g in Grids.OrderByDescending(g => g == first))
-            foreach (var c in g.Cells())
-                if (Take(g, c))
-                    return g.PosOf(c);
+        foreach (var avoidReserved in new[] { true, false })
+            foreach (var g in Grids.OrderByDescending(g => g == first))
+                foreach (var c in g.Cells())
+                    if ((!avoidReserved || IsFree(g, c)) && Take(g, c))
+                        return g.PosOf(c);
         return null;
     }
 }

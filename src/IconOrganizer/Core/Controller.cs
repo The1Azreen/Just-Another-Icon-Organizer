@@ -12,8 +12,22 @@ public sealed record SetupQuestion(SetupProfile Profile, bool IsNew, Layout? Pre
 public sealed record Platform(Func<DisplaySetup> ReadScreens, Func<DesktopSnapshot> ReadDesktop,
     Action<IReadOnlyDictionary<string, Pt>> MoveIcons, Func<bool> IsFullscreenAppRunning, Func<DateTime> Now)
 {
+    /// <summary>How often each path was opened.</summary>
+    public Func<Dictionary<string, int>> ReadUsage { get; init; } = () => [];
+    /// <summary>Names of the running programs, without ".exe".</summary>
+    public Func<HashSet<string>> ReadRunningApps { get; init; } = () => [];
+    public Func<string, bool> IsMissing { get; init; } = _ => false;
+    public Action<string> Recycle { get; init; } = _ => { };
+
     public static readonly Platform Windows = new(Displays.Read, DesktopView.Read, DesktopView.Move,
-        () => Native.SHQueryUserNotificationState(out var state) == 0 && state is (2 or 3 or 4), () => DateTime.Now);
+        () => Native.SHQueryUserNotificationState(out var state) == 0 && state is (2 or 3 or 4), () => DateTime.Now)
+    {
+        ReadUsage = UsageCounts.Read,
+        ReadRunningApps = RunningApps.Names,
+        IsMissing = ClutterFinder.IsMissing,
+        Recycle = file => Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(file,
+            Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin),
+    };
 }
 
 /// <summary>Ties the desktop, the remembered data and the window together. Use it from the UI thread.</summary>
@@ -34,6 +48,11 @@ public sealed class Controller : IDisposable
     readonly HashSet<string> _seen = new(StringComparer.OrdinalIgnoreCase);
     Dictionary<string, Pt>? _restored;
     bool _ticking;
+    Dictionary<string, int> _usage = [];
+    readonly Automation _automation = new();
+    DateTime _checkTriggersAt;
+    /// <summary>Apps that switched the layout and are still open, with the layout to put back, oldest first.</summary>
+    readonly List<(string TriggerId, Layout Before)> _toPutBack = [];
 
     public AppData Data { get; }
     public DisplaySetup Setup { get; private set; } = new();
@@ -96,8 +115,10 @@ public sealed class Controller : IDisposable
     async Task ClassifyAsync()
     {
         var icons = Desktop.Icons;
+        var byUse = Data.Sort.Order == SortOrder.MostUsed;
         await _shell.Run(() =>
         {
+            if (byUse) _usage = _windows.ReadUsage();
             foreach (var icon in icons)
             {
                 var stamp = File.GetLastWriteTimeUtc(icon.Key);
@@ -137,7 +158,27 @@ public sealed class Controller : IDisposable
     // ---- Planning (nothing moves yet) ----
 
     public Placement PlanSort() =>
-        SmartSorter.Plan(Desktop, Kinds.ToDictionary(k => k.Key, k => k.Value.Category, StringComparer.OrdinalIgnoreCase), Data.Sort, Setup);
+        SmartSorter.Plan(Desktop, Kinds.ToDictionary(k => k.Key, k => k.Value.Category, StringComparer.OrdinalIgnoreCase), Data.Sort, Setup, Weight);
+
+    /// <summary>Heavier icons come first in their group.</summary>
+    double Weight(DesktopIcon icon)
+    {
+        if (!_inspected.TryGetValue(icon.Key, out var known)) return 0;
+        var info = known.Info;
+        return Data.Sort.Order switch
+        {
+            SortOrder.Newest => info.Created.Ticks,
+            // With arguments the program's own count says little: web apps all share the browser's.
+            SortOrder.MostUsed => Math.Max(_usage.GetValueOrDefault(icon.Key), info.Arguments.Length == 0 ? _usage.GetValueOrDefault(info.Target) : 0),
+            _ => 0,
+        };
+    }
+
+    /// <summary>What was found out about an icon, or null when it hasn't been looked at yet.</summary>
+    public AppInfo? InfoOf(string key) => _inspected.TryGetValue(key, out var known) ? known.Info : null;
+
+    /// <summary>Reads the desktop without remembering or changing anything.</summary>
+    public Task<DesktopSnapshot> PeekAsync() => _shell.Run(_windows.ReadDesktop);
 
     public Placement PlanLayout(Layout layout) => LayoutFitter.Fit(layout, Setup, Desktop);
 
@@ -173,9 +214,63 @@ public sealed class Controller : IDisposable
             s.PresetId = null;
             if (s.Rule == SetupRule.UsePreset) s.Rule = SetupRule.RestoreLast;
         }
+        Data.Triggers.RemoveAll(t => t.PresetId == preset.Id);
+        Data.Hotkeys.Remove("preset:" + preset.Id);
         Save();
         Said?.Invoke($"Deleted \"{preset.Name}\"", false);
         Changed?.Invoke();
+    }
+
+    /// <summary>Saves a layout that was arranged on the map into a preset. Icons that aren't on the desktop now keep their place.</summary>
+    public void SaveToPreset(Preset preset, IReadOnlyDictionary<string, Pt> plan)
+    {
+        var present = Desktop.Icons.Select(i => i.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var away = preset.Layout.Setup.Key == Setup.Key ? preset.Layout.Icons.Where(i => !present.Contains(i.Key)) : [];
+        var layout = Layout.From(Desktop with { Icons = Desktop.Icons.Select(i => i with { Pos = plan.GetValueOrDefault(i.Key, i.Pos) }).ToList() }, Setup, _windows.Now());
+        preset.Layout = layout with { Icons = [.. layout.Icons, .. away] };
+        Save();
+        Said?.Invoke($"Updated \"{preset.Name}\"", false);
+        Changed?.Invoke();
+    }
+
+    public string ExportPresets() => PresetFile.Export(Data.Presets);
+
+    /// <summary>Adds the presets from an exported file and returns how many there were.</summary>
+    public int ImportPresets(string json)
+    {
+        var presets = PresetFile.Import(json, Data.Presets.Select(p => p.Name));
+        Data.Presets.AddRange(presets);
+        Save();
+        Changed?.Invoke();
+        return presets.Count;
+    }
+
+    // ---- Cleaning up ----
+
+    public async Task<List<ClutterItem>> FindClutterAsync()
+    {
+        await RefreshAsync();
+        var infos = Desktop.Icons.Select(i => InfoOf(i.Key)).OfType<AppInfo>().ToList();
+        return await _shell.Run(() => ClutterFinder.Find(infos, _windows.IsMissing));
+    }
+
+    /// <summary>Moves shortcuts to the Recycle Bin and returns how many went. Anything that isn't a shortcut is left alone.</summary>
+    public async Task<int> RecycleAsync(IEnumerable<string> keys)
+    {
+        var count = 0;
+        string? problem = null;
+        foreach (var key in keys.Where(ClutterFinder.IsShortcut))
+        {
+            try
+            {
+                await _shell.Run(() => { _windows.Recycle(key); return true; });
+                count++;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException or System.Security.SecurityException) { problem = e.Message; }
+        }
+        await RefreshAsync();
+        Said?.Invoke($"Moved {count} {(count == 1 ? "shortcut" : "shortcuts")} to the Recycle Bin{(problem is null ? "" : $", but: {problem}")}", problem is not null);
+        return count;
     }
 
     // ---- Moving icons ----
@@ -183,6 +278,10 @@ public sealed class Controller : IDisposable
     public Task<bool> ApplyPresetAsync(Preset preset) => ApplyByHandAsync(() => PlanLayout(preset.Layout), $"Applied \"{preset.Name}\"");
     public Task<bool> ApplyAsync(Layout layout) => ApplyByHandAsync(() => PlanLayout(layout), "Fitted that layout to these screens");
     public Task<bool> ApplySortAsync() => ApplyByHandAsync(PlanSort, "Sorted your desktop");
+
+    /// <summary>Moves icons to places picked on the map.</summary>
+    public Task<bool> ApplyPlanAsync(IReadOnlyDictionary<string, Pt> plan, string done) => ApplyByHandAsync(() =>
+        new Placement(Desktop.Icons.Where(i => plan.ContainsKey(i.Key)).ToDictionary(i => i.Key, i => plan[i.Key], StringComparer.OrdinalIgnoreCase), 0, 0, true), done);
 
     /// <summary>Arranging the icons yourself also answers an open question about the screens.</summary>
     async Task<bool> ApplyByHandAsync(Func<Placement> plan, string done, bool keepUndo = true)
@@ -303,6 +402,7 @@ public sealed class Controller : IDisposable
                 _checkRestoreAt = null;
                 await RepairRestoreAsync();
             }
+            if (!_tracker.Changing && !_tracker.Hold && _oneChange.CurrentCount > 0) await RunTriggersAsync(now);
         }
         catch (Exception e)
         {
@@ -310,6 +410,40 @@ public sealed class Controller : IDisposable
             Trace.WriteLine($"Tick failed: {e.Message}");
         }
         finally { _ticking = false; }
+    }
+
+    async Task RunTriggersAsync(DateTime now)
+    {
+        if (now < _checkTriggersAt) return;
+        _checkTriggersAt = now.AddSeconds(2);
+        var apps = Data.Triggers.Any(t => t.Kind == TriggerKind.AppStarts) ? await Task.Run(_windows.ReadRunningApps) : [];
+        foreach (var (trigger, ended) in _automation.Check(Data.Triggers, apps.Contains, now))
+        {
+            if (ended) await PutBackAsync(trigger);
+            else await StartAsync(trigger);
+        }
+    }
+
+    async Task StartAsync(Trigger trigger)
+    {
+        var preset = Data.PresetById(trigger.PresetId);
+        if (trigger.PresetId is not null && preset is null) return;
+        var why = trigger.Kind == TriggerKind.Time ? $"it's {trigger.Time:HH:mm}" : $"{trigger.App} started";
+        var before = Layout.From(await PeekAsync(), Setup, _windows.Now());
+        var done = preset is null ? $"Sorted your desktop because {why}" : $"Applied \"{preset.Name}\" because {why}";
+        if (!await ApplyByHandAsync(preset is null ? PlanSort : () => PlanLayout(preset.Layout), done)) return;
+        if (trigger.Kind == TriggerKind.AppStarts && trigger.PutBack) _toPutBack.Add((trigger.Id, before));
+    }
+
+    async Task PutBackAsync(Trigger trigger)
+    {
+        var at = _toPutBack.FindIndex(p => p.TriggerId == trigger.Id);
+        if (at < 0) return;
+        var before = _toPutBack[at].Before;
+        _toPutBack.RemoveAt(at);
+        // Another app has switched the layout since. When that one closes, go back to before both.
+        if (at < _toPutBack.Count) _toPutBack[at] = _toPutBack[at] with { Before = before };
+        else if (trigger.PutBack) await ApplyByHandAsync(() => PlanLayout(before), $"Put the icons back because {trigger.App} closed");
     }
 
     async Task RecordAsync(DisplaySetup setup)

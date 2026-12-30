@@ -13,6 +13,7 @@ public partial class App : Application
     MainWindow? _window;
     Tray? _tray;
     SetupPrompt? _prompt;
+    DesktopBoxes? _boxes;
 
     /// <summary>Written out because the Main that WPF generates can go missing when a build reuses files from a publish.</summary>
     [STAThread]
@@ -60,6 +61,8 @@ public partial class App : Application
         };
         _controller.QuestionWithdrawn += () => { _prompt?.Withdraw(); _prompt = null; };
 
+        _boxes = new DesktopBoxes(_controller);
+
         ThreadPool.RegisterWaitForSingleObject(showSignal, (_, _) => Dispatcher.BeginInvoke(_window.Open), null, -1, false);
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -80,6 +83,7 @@ public partial class App : Application
     {
         _prompt?.Withdraw();
         _tray?.Dispose();
+        _boxes?.Dispose();
         _controller?.Save();
         _controller?.Dispose();
         Shutdown();

@@ -6,10 +6,18 @@ Saves and restores where your Windows desktop icons are, remembers a layout for 
 
 ## What it does
 
-- **Presets.** Save the current icon positions under a name and apply them again later. A small map shows the result before anything moves.
+- **Presets.** Save the current icon positions under a name and apply them again later. A small map shows the result before anything moves. Export them to a file as a backup or for another PC; icons are recognised by file name there, and your folder names are left out.
 - **Screens.** Each combination of screens has its own memory. Unplug a monitor and the app asks what to do: fit your last layout, use a preset, or leave the icons. Plug it back in and the icons return to where they were. You can choose a different behaviour for each combination, such as always applying a certain preset.
 - **Layout history.** Up to ten earlier layouts are kept for each combination of screens. Pick one on the Screens page to see it, and use it if you want it back. A layout is kept when three or more icons change, or when it lasted at least ten minutes.
-- **Smart Sort.** Groups icons into games, launchers, development, creative, internet and so on. It looks at the name, the shortcut's target, the publisher and the files next to the program, and tells you why it chose a group. Everything happens on your PC. You choose the order of the groups and which screen each goes on, and you can move any icon to another group; it remembers that.
+- **Smart Sort.** Groups icons into games, launchers, development, creative, internet and so on. It looks at the name, the shortcut's target, the publisher and the files next to the program, and tells you why it chose a group. Everything happens on your PC. You choose the order of the groups and which screen each goes on, and you can move any icon to another group; it remembers that. Within a group, icons go by name, most used first or newest first.
+- **Areas.** Draw a rectangle on the map to give a group its own part of a screen, such as games at the bottom right. Other groups stay out of it.
+- **Change it on the map.** Drag icons on the map to fix a sort or a preset before you apply it. Dropping one icon on another swaps them.
+- **Find.** Type a name at the bottom of the window and the map shows where that icon is.
+- **Automatic.** Switch to a preset, or sort, when a program opens or at a certain time. When the program closes, the icons can go back to where they were.
+- **Clean up.** Lists shortcuts that lead nowhere and shortcuts that do the same as another. You tick what should go to the Recycle Bin.
+- **Boxes on the desktop.** Optional labelled boxes around each group, drawn on the desktop itself. Clicks go through them.
+- **Keyboard shortcuts** for sorting, undo, opening the window and each preset. Choose them in Settings.
+- **Themes.** The site's night sky, and looks based on its shrine pages: Velvet Room, Persona 3, 4 and 5, and NieR.
 - **New icons join their group.** When something new lands on the desktop, it moves next to other icons of its kind, wherever those are. Icons you drag, rename or have set to "Leave alone" aren't touched. You can turn this off in Settings.
 - **Undo** for the last ten changes.
 
@@ -22,6 +30,19 @@ These show a made-up desktop with sample icons.
 **Presets**, with a map of where every icon will go:
 
 ![The Presets page](docs/screenshots/presets.png)
+
+**Automatic**, switching layouts by program and time:
+
+![The Automatic page](docs/screenshots/automatic.png)
+
+**Clean up**, with broken and duplicate shortcuts:
+
+![The Clean up page](docs/screenshots/clean-up.png)
+
+**Two of the other themes**, Persona 5 and NieR:
+
+![Smart Sort in the Persona 5 theme](docs/screenshots/theme-persona5.png)
+![Smart Sort in the NieR theme](docs/screenshots/theme-nier.png)
 
 **Screens**, with a rule and a layout history for each combination of monitors:
 
@@ -50,6 +71,8 @@ dotnet publish src/IconOrganizer -c Release -r win-x64 --self-contained false -p
 - After a screen change it waits about four seconds for things to settle, and it waits for fullscreen games to end.
 - If Explorer restarts and shuffles the icons, the app puts them back.
 - A shortcut that is deleted and later created again, as some updates do, returns to its old place if that is still free. Places are kept for 90 days.
+- "Most used" reads the counts Windows keeps for you in the registry. They stay on your PC.
+- A program that is already open when the app starts doesn't trigger a switch, and switches wait until a screen change has been dealt with.
 - To teach Smart Sort new apps, add names to `Known` in [Classifier.cs](src/IconOrganizer/Core/Classifier.cs).
 
 ## Fonts

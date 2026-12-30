@@ -12,10 +12,16 @@ public sealed class ControllerTests : IDisposable
     DesktopSnapshot _desktop = Desktop(Icon("main", 23, 2), Icon("side1", -2546, 2), Icon("side2", -2451, 140));
     DateTime _now = new(2026, 1, 1);
     bool _fullscreen;
+    HashSet<string> _running = [];
 
     public ControllerTests()
     {
-        _app = new Controller(new Store(_folder), false, new Platform(() => _screens, () => _desktop, Move, () => _fullscreen, () => _now));
+        _app = new Controller(new Store(_folder), false, new Platform(() => _screens, () => _desktop, Move, () => _fullscreen, () => _now)
+        {
+            ReadRunningApps = () => _running,
+            IsMissing = t => t.Contains("gone"),
+            Recycle = key => _desktop = _desktop with { Icons = _desktop.Icons.Where(i => i.Key != key).ToList() },
+        });
         _app.Asked += _questions.Add;
     }
 
@@ -396,5 +402,117 @@ public sealed class ControllerTests : IDisposable
     {
         _app.Dispose();
         if (Directory.Exists(_folder)) Directory.Delete(_folder, true);
+    }
+
+    Dictionary<string, Pt> Positions() => _desktop.Icons.ToDictionary(i => i.Key, i => i.Pos);
+
+    [Fact]
+    public async Task An_app_switches_the_layout_and_closing_it_puts_the_icons_back()
+    {
+        var streaming = new Preset { Name = "Streaming", Layout = Save(Both, Icon("main", 23, 442), Icon("side1", 175, 2), Icon("side2", 327, 2)) };
+        _app.Data.Presets.Add(streaming);
+        _app.Data.Triggers.Add(new Trigger { App = "obs64", PresetId = streaming.Id, PutBack = true });
+        await Wait(30);
+        var before = Positions();
+
+        _running = ["obs64"];
+        await Wait(3);
+        Assert.Equal(new Pt(23, 442), Positions()[Icon("main", 0, 0).Key]);
+        _running = [];
+        await Wait(3);
+        Assert.Equal(before, Positions());
+    }
+
+    [Fact]
+    public async Task When_two_apps_overlap_the_icons_return_after_the_last_one()
+    {
+        Preset P(string name, int y) => new() { Name = name, Layout = Save(Both, Icon("main", 23, y)) };
+        var (one, two) = (P("one", 442), P("two", 882));
+        _app.Data.Presets.AddRange([one, two]);
+        _app.Data.Triggers.Add(new Trigger { App = "a", PresetId = one.Id, PutBack = true });
+        _app.Data.Triggers.Add(new Trigger { App = "b", PresetId = two.Id, PutBack = true });
+        await Wait(30);
+        var before = Positions();
+        _running = ["a"]; await Wait(3);
+        _running = ["a", "b"]; await Wait(3);
+        _running = ["b"]; await Wait(3);
+        Assert.Equal(882, Positions()[Icon("main", 0, 0).Key].Y);
+        _running = []; await Wait(3);
+        Assert.Equal(before, Positions());
+    }
+
+    [Fact]
+    public async Task A_trigger_waits_for_screens_to_settle()
+    {
+        var preset = new Preset { Name = "x", Layout = Save(MainOnly, Icon("main", 23, 442)) };
+        _app.Data.Presets.Add(preset);
+        _app.Data.Triggers.Add(new Trigger { App = "a", PresetId = preset.Id });
+        await Wait(30);
+        _app.DisplayChanged();
+        _running = ["a"];
+        await Wait(2);
+        Assert.Equal(2, Positions()[Icon("main", 0, 0).Key].Y);
+        await Wait(8);
+        Assert.Equal(442, Positions()[Icon("main", 0, 0).Key].Y);
+    }
+
+    [Fact]
+    public async Task A_plan_from_the_map_is_applied_and_can_be_undone()
+    {
+        await _app.RefreshAsync();
+        var before = Positions();
+        Assert.True(await _app.ApplyPlanAsync(new Dictionary<string, Pt> { [Icon("main", 0, 0).Key] = new(175, 222), ["not there"] = new(0, 0) }, "Moved"));
+        Assert.Equal(new Pt(175, 222), Positions()[Icon("main", 0, 0).Key]);
+        await _app.UndoAsync();
+        Assert.Equal(before, Positions());
+    }
+
+    [Fact]
+    public async Task Saving_the_map_in_a_preset_keeps_icons_that_are_away()
+    {
+        await _app.RefreshAsync();
+        var preset = new Preset { Name = "x", Layout = Save(Both, Icon("main", 23, 2), Icon("away", 23, 882)) };
+        _app.SaveToPreset(preset, new Dictionary<string, Pt> { [Icon("main", 0, 0).Key] = new(175, 2) });
+        Assert.Equal(new Pt(175, 2), preset.Layout.Icons.Single(i => i.Name == "main").Pos);
+        Assert.Equal(new Pt(23, 882), preset.Layout.Icons.Single(i => i.Name == "away").Pos);
+        Assert.Equal(4, preset.Layout.Icons.Count);
+    }
+
+    [Fact]
+    public async Task Deleting_a_preset_removes_what_used_it()
+    {
+        await _app.RefreshAsync();
+        var preset = (await _app.SavePresetAsync("x"))!;
+        _app.Data.Triggers.Add(new Trigger { App = "a", PresetId = preset.Id });
+        _app.Data.Hotkeys["preset:" + preset.Id] = "Ctrl+Alt+1";
+        _app.DeletePreset(preset);
+        Assert.Empty(_app.Data.Triggers);
+        Assert.Empty(_app.Data.Hotkeys);
+    }
+
+    [Fact]
+    public async Task Only_shortcuts_are_recycled()
+    {
+        _desktop = Desktop(Icon("a", 23, 2), new(@"C:\Desktop\holiday.jpg", "holiday", new(23, 222)));
+        Assert.Equal(1, await _app.RecycleAsync(_desktop.Icons.Select(i => i.Key).ToList()));
+        Assert.Equal("holiday", Assert.Single(_desktop.Icons).Name);
+    }
+
+    [Fact]
+    public async Task New_settings_survive_a_restart()
+    {
+        await _app.RefreshAsync();
+        _app.Data.Sort.Order = SortOrder.Newest;
+        _app.Data.Sort.Categories.Single(c => c.Id == "games").Area = new(Side.Id, 0.5, 0.5, 0.25, 0.5);
+        _app.Data.Triggers.Add(new Trigger { Kind = TriggerKind.Time, Time = new(9, 30) });
+        _app.Data.Hotkeys["sort"] = "Ctrl+Alt+S";
+        _app.Data.Theme = "nier";
+        _app.Save();
+        var data = new Store(_folder).Load();
+        Assert.Equal(SortOrder.Newest, data.Sort.Order);
+        Assert.Equal(new Area(Side.Id, 0.5, 0.5, 0.25, 0.5), data.Sort.Categories.Single(c => c.Id == "games").Area);
+        Assert.Equal(new TimeOnly(9, 30), Assert.Single(data.Triggers).Time);
+        Assert.Equal("Ctrl+Alt+S", data.Hotkeys["sort"]);
+        Assert.Equal("nier", data.Theme);
     }
 }

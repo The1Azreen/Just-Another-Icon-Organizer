@@ -25,6 +25,12 @@ public sealed class AppData
     public SortOptions Sort { get; set; } = new();
     /// <summary>Categories the user picked by hand, by icon key.</summary>
     public Dictionary<string, string> Overrides { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<Trigger> Triggers { get; set; } = [];
+    /// <summary>Keyboard shortcuts by action: "sort", "undo", "open" or "preset:" and the preset's id.</summary>
+    public Dictionary<string, string> Hotkeys { get; set; } = [];
+    /// <summary>Draw a labelled box around each group on the desktop itself.</summary>
+    public bool ShowBoxes { get; set; }
+    public string Theme { get; set; } = "";
     /// <summary>Layouts from before each change, newest last.</summary>
     public List<Layout> Undo { get; set; } = [];
 
@@ -35,7 +41,7 @@ public sealed class AppData
 /// <summary>Keeps the app's data in one JSON file, with the previous version next to it as a backup.</summary>
 public sealed class Store(string folder)
 {
-    static readonly JsonSerializerOptions Json = new()
+    internal static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

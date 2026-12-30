@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="clr-namespace:IconOrganizer.UI"
         Title="Just Another Icon Organizer" Icon="pack://application:,,,/JustAnotherIconOrganizer;component/Assets/app.png"
-        Width="1180" Height="860" MinWidth="940" MinHeight="680" WindowStartupLocation="CenterScreen"
-        FontFamily="{StaticResource Pixel}" FontSize="18" Foreground="{StaticResource Gold}" Background="#0D0820"
+        Width="1180" Height="860" MinWidth="940" MinHeight="770" WindowStartupLocation="CenterScreen"
+        FontFamily="{StaticResource Pixel}" FontSize="18" Foreground="{DynamicResource Gold}" Background="{DynamicResource Panel}"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="92" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
@@ -17,12 +17,12 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Back" Background="{StaticResource Teal}">
+            <Border x:Name="Back" Background="{DynamicResource Teal}">
               <ContentPresenter/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{StaticResource Pink}"/></Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="Background" Value="{StaticResource Gold}"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Pink}"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Gold}"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -32,15 +32,15 @@
       <Setter Property="Text" Value="Icon Organizer"/>
       <Setter Property="FontFamily" Value="{StaticResource PixelBold}"/>
       <Setter Property="FontSize" Value="50"/>
-      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Foreground" Value="{DynamicResource LogoEdge}"/>
     </Style>
     <Style x:Key="Stat" TargetType="Border">
-      <Setter Property="BorderBrush" Value="{StaticResource Gold}"/><Setter Property="BorderThickness" Value="2"/>
-      <Setter Property="Background" Value="Black"/><Setter Property="Margin" Value="3"/><Setter Property="Padding" Value="4,7,4,4"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Frame}"/><Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="Background" Value="{DynamicResource Field}"/><Setter Property="Margin" Value="3"/><Setter Property="Padding" Value="4,7,4,4"/>
     </Style>
     <Style x:Key="StatNumber" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="{StaticResource Arcade}"/><Setter Property="FontSize" Value="15"/>
-      <Setter Property="Foreground" Value="{StaticResource Pink}"/><Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="{DynamicResource Pink}"/><Setter Property="HorizontalAlignment" Value="Center"/>
     </Style>
     <Style x:Key="StatLabel" TargetType="TextBlock">
       <Setter Property="FontSize" Value="14"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="Margin" Value="0,3,0,0"/>
@@ -57,17 +57,10 @@
         <Grid.RenderTransform><TranslateTransform x:Name="LogoMove"/></Grid.RenderTransform>
         <Grid>
           <Grid.LayoutTransform><SkewTransform AngleX="-8"/></Grid.LayoutTransform>
-          <TextBlock Style="{StaticResource Logo}" Foreground="{StaticResource Indigo}" Margin="5,5,-5,-5"/>
+          <TextBlock Style="{StaticResource Logo}" Foreground="{DynamicResource LogoShade}" Margin="5,5,-5,-5"/>
           <TextBlock Style="{StaticResource Logo}" Margin="2,0,-2,0"/><TextBlock Style="{StaticResource Logo}" Margin="-2,0,2,0"/>
           <TextBlock Style="{StaticResource Logo}" Margin="0,2,0,-2"/><TextBlock Style="{StaticResource Logo}" Margin="0,-2,0,2"/>
-          <TextBlock Style="{StaticResource Logo}">
-            <TextBlock.Foreground>
-              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#FFC9EE" Offset="0.1"/><GradientStop Color="#FF9BDD" Offset="0.42"/>
-                <GradientStop Color="#FF5FC4" Offset="0.6"/><GradientStop Color="#B48CFF" Offset="0.95"/>
-              </LinearGradientBrush>
-            </TextBlock.Foreground>
-          </TextBlock>
+          <TextBlock Style="{StaticResource Logo}" Foreground="{DynamicResource LogoFill}"/>
         </Grid>
       </Grid>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,20,0">
@@ -85,6 +78,8 @@
               <RadioButton x:Name="NavPresets" Style="{StaticResource Nav}" GroupName="Nav" IsChecked="True" Checked="Nav_Checked">Presets</RadioButton>
               <RadioButton x:Name="NavSort" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Smart Sort</RadioButton>
               <RadioButton x:Name="NavScreens" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Screens</RadioButton>
+              <RadioButton x:Name="NavAuto" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Automatic</RadioButton>
+              <RadioButton x:Name="NavClean" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Clean up</RadioButton>
               <RadioButton x:Name="NavSettings" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Settings</RadioButton>
             </StackPanel>
           </HeaderedContentControl>
@@ -95,7 +90,7 @@
               <Border Style="{StaticResource Stat}" Grid.ColumnSpan="2"><StackPanel><TextBlock x:Name="IconCount" Style="{StaticResource StatNumber}"/><TextBlock Style="{StaticResource StatLabel}">icons</TextBlock></StackPanel></Border>
               <Border Style="{StaticResource Stat}" Grid.Row="1"><StackPanel><TextBlock x:Name="ScreenCount" Style="{StaticResource StatNumber}"/><TextBlock Style="{StaticResource StatLabel}">screens</TextBlock></StackPanel></Border>
               <Border Style="{StaticResource Stat}" Grid.Row="1" Grid.Column="1"><StackPanel><TextBlock x:Name="PresetCount" Style="{StaticResource StatNumber}"/><TextBlock Style="{StaticResource StatLabel}">presets</TextBlock></StackPanel></Border>
-              <Border Style="{StaticResource Stat}" Grid.Row="2" Grid.ColumnSpan="2"><StackPanel><TextBlock x:Name="SavedAt" Style="{StaticResource StatNumber}" FontSize="12" Foreground="{StaticResource Teal}"/><TextBlock Style="{StaticResource StatLabel}">last remembered</TextBlock></StackPanel></Border>
+              <Border Style="{StaticResource Stat}" Grid.Row="2" Grid.ColumnSpan="2"><StackPanel><TextBlock x:Name="SavedAt" Style="{StaticResource StatNumber}" FontSize="12" Foreground="{DynamicResource Teal}"/><TextBlock Style="{StaticResource StatLabel}">last remembered</TextBlock></StackPanel></Border>
             </Grid>
           </HeaderedContentControl>
         </StackPanel>
@@ -103,11 +98,25 @@
         <!-- Presets and Smart Sort share the map. -->
         <Grid Grid.Column="2" x:Name="MapPages">
           <Grid.RowDefinitions><RowDefinition Height="1.15*"/><RowDefinition Height="18"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <HeaderedContentControl x:Name="MapPanel"><ui:DesktopMap x:Name="Map"/></HeaderedContentControl>
+          <HeaderedContentControl x:Name="MapPanel">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Bottom" x:Name="EditBar" Margin="0,8,0,0" Visibility="Collapsed" LastChildFill="True">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <Button x:Name="ResetEditsButton" Margin="8,0,0,0" Click="ResetEdits_Click">Start over</Button>
+                  <Button x:Name="KeepEditsButton" Margin="8,0,0,0" Click="KeepEdits_Click" ToolTip="Save this arrangement in the preset without moving any icons">Save in preset</Button>
+                  <Button x:Name="MoveEditsButton" Style="{StaticResource Main}" Margin="8,0,0,0" Click="MoveEdits_Click">Move icons</Button>
+                </StackPanel>
+                <TextBlock x:Name="EditText" Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+              <ui:DesktopMap x:Name="Map" CanDrag="True"/>
+            </DockPanel>
+          </HeaderedContentControl>
 
           <HeaderedContentControl Grid.Row="2" x:Name="PresetsPage" Header="Presets">
             <DockPanel>
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <Button DockPanel.Dock="Right" x:Name="ExportButton" Margin="8,0,0,0" Click="Export_Click" ToolTip="Save all presets in a file, as a backup or for another PC">Export</Button>
+                <Button DockPanel.Dock="Right" x:Name="ImportButton" Margin="8,0,0,0" Click="Import_Click" ToolTip="Add presets from an exported file">Import</Button>
                 <Button DockPanel.Dock="Right" x:Name="SaveButton" Style="{StaticResource Main}" Margin="8,0,0,0" Click="Save_Click">Save current icons</Button>
                 <TextBox x:Name="NewName" MaxLength="60" KeyDown="NewName_KeyDown" AutomationProperties.Name="Name for the new preset"/>
               </DockPanel>
@@ -127,8 +136,8 @@
                       <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Text="{Binding When}" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
                         <StackPanel>
-                          <TextBlock Text="{Binding Name}" Style="{StaticResource Bold}" Foreground="White" TextTrimming="CharacterEllipsis"/>
-                          <TextBlock Text="{Binding Detail}" FontSize="15" Foreground="{StaticResource Teal}" TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Text="{Binding Name}" Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Text="{Binding Detail}" FontSize="15" Foreground="{DynamicResource Teal}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                       </DockPanel>
                     </DataTemplate>
@@ -148,10 +157,13 @@
                     <ComboBox x:Name="FlowBox" Width="118" Margin="0,2,12,2" SelectionChanged="SortOption_Changed" AutomationProperties.Name="Direction">
                       <ComboBoxItem>Columns</ComboBoxItem><ComboBoxItem>Rows</ComboBoxItem>
                     </ComboBox>
+                    <ComboBox x:Name="OrderBox" Width="118" Margin="0,2,12,2" SelectionChanged="SortOption_Changed" ToolTip="Order within a group" AutomationProperties.Name="Order within a group">
+                      <ComboBoxItem>By name</ComboBoxItem><ComboBoxItem>Most used</ComboBoxItem><ComboBoxItem>Newest</ComboBoxItem>
+                    </ComboBox>
                     <CheckBox x:Name="GapsBox" Margin="0,2,12,2" Click="SortOption_Changed">Gaps</CheckBox>
                     <CheckBox x:Name="RightBox" Margin="0,2,0,2" Click="SortOption_Changed">From right</CheckBox>
                   </WrapPanel>
-                  <Button Grid.Column="1" x:Name="SortButton" Style="{StaticResource Main}" Click="Sort_Click">Sort desktop</Button>
+                  <Button Grid.Column="1" x:Name="SortButton" VerticalAlignment="Bottom" Style="{StaticResource Main}" Click="Sort_Click">Sort desktop</Button>
                 </Grid>
                 <ListBox x:Name="GroupList" SelectionChanged="Group_Selected">
                   <ListBox.ItemTemplate>
@@ -159,11 +171,11 @@
                       <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                           <ComboBox Width="128" FontSize="15" ItemsSource="{Binding Places}" DisplayMemberPath="Name" SelectedItem="{Binding Place, Mode=TwoWay}" AutomationProperties.Name="Where this group goes"/>
-                          <Button Padding="6,1" Margin="6,0,0,0" Click="Up_Click" ToolTip="Move up" AutomationProperties.Name="Move up"><Path Data="M4,0 H6 V2 H8 V4 H10 V6 H0 V4 H2 V2 H4 Z" Fill="#1B1030"/></Button>
-                          <Button Padding="6,1" Margin="2,0,0,0" Click="Down_Click" ToolTip="Move down" AutomationProperties.Name="Move down"><Path Data="M0,0 H10 V2 H8 V4 H6 V6 H4 V4 H2 V2 H0 Z" Fill="#1B1030"/></Button>
+                          <Button Padding="6,1" Margin="6,0,0,0" Click="Up_Click" ToolTip="Move up" AutomationProperties.Name="Move up"><Path Data="M4,0 H6 V2 H8 V4 H10 V6 H0 V4 H2 V2 H4 Z" Fill="{DynamicResource ButtonText}"/></Button>
+                          <Button Padding="6,1" Margin="2,0,0,0" Click="Down_Click" ToolTip="Move down" AutomationProperties.Name="Move down"><Path Data="M0,0 H10 V2 H8 V4 H6 V6 H4 V4 H2 V2 H0 Z" Fill="{DynamicResource ButtonText}"/></Button>
                         </StackPanel>
                         <Rectangle Width="14" Height="14" Fill="{Binding Color}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding Count}" FontFamily="{StaticResource PixelBold}" Foreground="White" Width="26" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding Count}" FontFamily="{StaticResource PixelBold}" Foreground="{DynamicResource Strong}" Width="26" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                       </DockPanel>
                     </DataTemplate>
@@ -172,6 +184,11 @@
               </DockPanel>
             </HeaderedContentControl>
             <HeaderedContentControl Grid.Column="2" x:Name="IconsPanel">
+              <DockPanel>
+              <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <Button DockPanel.Dock="Right" x:Name="ClearAreaButton" Margin="8,0,0,0" Click="ClearArea_Click">Clear area</Button>
+                <Button x:Name="AreaButton" Click="Area_Click" ToolTip="Give this group a part of a screen of its own">Draw its area</Button>
+              </DockPanel>
               <Grid>
                 <TextBlock x:Name="NoIcons" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center">Nothing in this group.</TextBlock>
                 <ListBox x:Name="IconList" Focusable="False">
@@ -181,14 +198,15 @@
                         <ComboBox DockPanel.Dock="Right" Width="120" FontSize="15" VerticalAlignment="Center" ItemsSource="{Binding Choices}" DisplayMemberPath="Name" SelectedItem="{Binding Choice, Mode=TwoWay}" ToolTip="Put it in another group" AutomationProperties.Name="Group"/>
                         <Image Source="{Binding Image}" Width="28" Height="28" Margin="0,0,8,0"/>
                         <StackPanel Margin="0,0,6,0">
-                          <TextBlock Text="{Binding Name}" Foreground="White" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
-                          <TextBlock Text="{Binding Reason}" FontSize="14" Foreground="{StaticResource Teal}" TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Strong}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                          <TextBlock Text="{Binding Reason}" FontSize="14" Foreground="{DynamicResource Teal}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                       </DockPanel>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
               </Grid>
+              </DockPanel>
             </HeaderedContentControl>
           </Grid>
         </Grid>
@@ -221,30 +239,112 @@
           </DockPanel>
         </HeaderedContentControl>
 
-        <HeaderedContentControl Grid.Column="2" x:Name="SettingsPage" Header="Settings" Visibility="Collapsed" Padding="16" VerticalAlignment="Top">
-          <StackPanel>
-            <TextBlock Style="{StaticResource Bold}" Foreground="White" Margin="0,0,0,6">When I connect screens it hasn't seen together</TextBlock>
+        <HeaderedContentControl Grid.Column="2" x:Name="AutoPage" Header="Automatic" Visibility="Collapsed" Padding="12">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">Switch the layout by itself when a program opens or at a certain time. This works while the app is running, also next to the clock.</TextBlock>
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+              <Button x:Name="AddAppButton" Style="{StaticResource Main}" Click="AddApp_Click">Add a program</Button>
+              <Button x:Name="AddTimeButton" Style="{StaticResource Main}" Margin="8,0,0,0" Click="AddTime_Click">Add a time</Button>
+            </StackPanel>
+            <Grid>
+              <TextBlock x:Name="NoTriggers" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center">Nothing here yet. For example: apply "Streaming" when OBS opens, or "Work" every day at 09:00.</TextBlock>
+              <ListBox x:Name="TriggerList" Focusable="False">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Margin="2,4">
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding When}" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding Apps}" DisplayMemberPath="Name" SelectedItem="{Binding App, Mode=TwoWay}" Visibility="{Binding AppVisible}" AutomationProperties.Name="Program"/>
+                        <TextBox Grid.Column="1" Width="80" HorizontalAlignment="Left" MaxLength="8" Text="{Binding Time, UpdateSourceTrigger=LostFocus}" KeyDown="Time_KeyDown" Visibility="{Binding TimeVisible}" AutomationProperties.Name="Time"/>
+                        <Button Grid.Column="2" Margin="8,0,0,0" MinWidth="86" Click="RemoveTrigger_Click">Remove</Button>
+                      </Grid>
+                      <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="do this" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding Actions}" DisplayMemberPath="Name" SelectedItem="{Binding Action, Mode=TwoWay}" AutomationProperties.Name="What to do"/>
+                        <CheckBox Grid.Column="2" Margin="12,0,0,0" IsChecked="{Binding PutBack}" Visibility="{Binding AppVisible}">Put the icons back when it closes</CheckBox>
+                      </Grid>
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </DockPanel>
+        </HeaderedContentControl>
+
+        <HeaderedContentControl Grid.Column="2" x:Name="CleanPage" Header="Clean up" Visibility="Collapsed" Padding="12">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">Shortcuts that lead nowhere, and shortcuts that do the same as another one. Only shortcuts are listed, never your files or programs. Tick what should go; you can get it back from the Recycle Bin.</TextBlock>
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+              <Button x:Name="RecycleButton" Style="{StaticResource Main}" MinWidth="210" Click="Recycle_Click">Move to Recycle Bin</Button>
+              <Button x:Name="LookButton" Margin="8,0,0,0" Click="Look_Click">Look again</Button>
+            </StackPanel>
+            <Grid>
+              <TextBlock x:Name="NoClutter" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <ListBox x:Name="ClutterList" Focusable="False">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Click="ShowFile_Click" ToolTip="Show the shortcut in Explorer">Show</Button>
+                      <CheckBox IsChecked="{Binding Remove}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"/>
+                      <Image Source="{Binding Image}" Width="28" Height="28" Margin="4,0,10,0"/>
+                      <StackPanel>
+                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Strong}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Reason}" FontSize="15" Foreground="{DynamicResource Teal}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Reason}"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </DockPanel>
+        </HeaderedContentControl>
+
+        <HeaderedContentControl Grid.Column="2" x:Name="SettingsPage" Header="Settings" Visibility="Collapsed" Padding="16,12,6,12">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel Margin="0,0,12,0">
+            <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,0,0,6">Theme</TextBlock>
+            <ComboBox x:Name="ThemeBox" Width="380" Margin="0,0,0,20" HorizontalAlignment="Left" DisplayMemberPath="Name" SelectionChanged="Theme_Changed" AutomationProperties.Name="Theme"/>
+            <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,0,0,6">When I connect screens it hasn't seen together</TextBlock>
             <ComboBox x:Name="NewSetupBox" Width="380" HorizontalAlignment="Left" SelectionChanged="Setting_Changed" AutomationProperties.Name="When new screens appear">
               <ComboBoxItem>Ask me what to do</ComboBoxItem><ComboBoxItem>Fit my last layout to them</ComboBoxItem><ComboBoxItem>Leave the icons alone</ComboBoxItem>
             </ComboBox>
             <CheckBox x:Name="PlaceNewBox" Margin="0,22,0,0" Click="Setting_Changed">Put new icons with their Smart Sort group</CheckBox>
             <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">A new icon joins others of its kind, wherever those are. Icons you drag yourself stay where you put them.</TextBlock>
+            <CheckBox x:Name="BoxesBox" Margin="0,16,0,0" Click="Setting_Changed">Draw boxes around the groups on my desktop</CheckBox>
+            <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">They are only drawn behind your windows, so you can click and drag icons as usual. They look best after a sort.</TextBlock>
             <CheckBox x:Name="AutostartBox" Margin="0,16,0,0" Click="Setting_Changed">Start with Windows</CheckBox>
             <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">Screen changes are only noticed while the app is running, so this is worth turning on.</TextBlock>
             <CheckBox x:Name="TrayBox" Margin="0,16,0,0" Click="Setting_Changed">Keep running next to the clock when I close the window</CheckBox>
-            <CheckBox x:Name="AnimateBox" Margin="0,16,0,0" Click="Setting_Changed">Animated night sky</CheckBox>
-            <Button HorizontalAlignment="Left" Margin="0,24,0,0" Click="Folder_Click">Open data folder</Button>
+            <CheckBox x:Name="AnimateBox" Margin="0,16,0,0" Click="Setting_Changed">Animate the background and logo</CheckBox>
+            <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,24,0,2">Keyboard shortcuts</TextBlock>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8">They work in every program. Click a box and press the keys, for example Ctrl+Alt+S. Delete removes a shortcut.</TextBlock>
+            <ItemsControl x:Name="HotkeyList" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel Margin="0,0,0,6">
+                    <TextBox Width="190" IsReadOnly="True" Text="{Binding Gesture, Mode=OneWay}" PreviewKeyDown="Hotkey_KeyDown" GotKeyboardFocus="Hotkey_Focus" LostKeyboardFocus="Hotkey_Blur" AutomationProperties.Name="{Binding Name}"/>
+                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button HorizontalAlignment="Left" Margin="0,16,0,0" Click="Folder_Click">Open data folder</Button>
           </StackPanel>
+          </ScrollViewer>
         </HeaderedContentControl>
       </Grid>
 
       <!-- Taskbar -->
-      <Border Grid.Row="2" Background="{StaticResource Pink}" BorderBrush="White" BorderThickness="0,2,0,0" Padding="4">
+      <Border Grid.Row="2" Background="{DynamicResource Bar}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,2,0,0" Padding="4">
         <DockPanel>
-          <Border DockPanel.Dock="Right" BorderThickness="2" Padding="8,0" BorderBrush="White"><TextBlock x:Name="Clock" VerticalAlignment="Center" Foreground="#1B1030"/></Border>
+          <Border DockPanel.Dock="Right" BorderThickness="2" Padding="8,0" BorderBrush="{DynamicResource Edge}"><TextBlock x:Name="Clock" VerticalAlignment="Center" Foreground="{DynamicResource BarText}"/></Border>
           <Button x:Name="UndoButton" Padding="12,0" Click="Undo_Click" ToolTip="Put the icons back to before the last change">Undo</Button>
           <Button x:Name="RefreshButton" Padding="12,0" Margin="6,0,0,0" Click="Refresh_Click" ToolTip="Read the desktop again">Refresh</Button>
-          <TextBlock x:Name="Status" VerticalAlignment="Center" Margin="14,0" Foreground="#1B1030" FontFamily="{StaticResource PixelBold}" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+          <TextBlock VerticalAlignment="Center" Margin="14,0,6,0" Foreground="{DynamicResource BarText}">Find</TextBlock>
+          <TextBox x:Name="FindBox" Width="150" MaxLength="60" FontSize="16" TextChanged="Find_Changed" PreviewKeyDown="Find_KeyDown" ToolTip="Show where an icon is on the map" AutomationProperties.Name="Find an icon"/>
+          <TextBlock x:Name="Status" VerticalAlignment="Center" Margin="14,0" Foreground="{DynamicResource BarText}" FontFamily="{StaticResource PixelBold}" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
         </DockPanel>
       </Border>
     </Grid>

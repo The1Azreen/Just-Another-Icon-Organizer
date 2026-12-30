@@ -2,6 +2,25 @@ namespace IconOrganizer.Core;
 
 public enum SortFlow { Columns, Rows }
 
+public enum SortOrder { Name, MostUsed, Newest }
+
+/// <summary>A part of a screen, in fractions of its work area so it survives a change of resolution.</summary>
+public sealed record Area(string ScreenId, double X, double Y, double W, double H)
+{
+    /// <summary>The cells whose middle is inside the area.</summary>
+    public IEnumerable<Cell> Cells(Grid g) => g.Cells().Where(c =>
+        (c.Col + 0.5) / g.Cols is var x && (c.Row + 0.5) / g.Rows is var y && x >= X && x < X + W && y >= Y && y < Y + H);
+
+    /// <summary>The area made of whole cells between two points on a screen.</summary>
+    public static Area Between(Grid g, Pt a, Pt b)
+    {
+        Cell p = g.CellUnder(a), q = g.CellUnder(b);
+        int col = Math.Min(p.Col, q.Col), row = Math.Min(p.Row, q.Row);
+        return new Area(g.Screen.Id, (double)col / g.Cols, (double)row / g.Rows,
+            (Math.Abs(p.Col - q.Col) + 1.0) / g.Cols, (Math.Abs(p.Row - q.Row) + 1.0) / g.Rows);
+    }
+}
+
 /// <summary>What the user wants done with one category.</summary>
 public sealed class CategoryPref
 {
@@ -10,11 +29,14 @@ public sealed class CategoryPref
     public string? ScreenId { get; set; }
     /// <summary>Leave these icons exactly where they are.</summary>
     public bool Skip { get; set; }
+    /// <summary>A part of a screen that belongs to this group alone.</summary>
+    public Area? Area { get; set; }
 }
 
 public sealed class SortOptions
 {
     public SortFlow Flow { get; set; } = SortFlow.Columns;
+    public SortOrder Order { get; set; } = SortOrder.Name;
     public bool FromRight { get; set; }
     public bool Gaps { get; set; } = true;
     public List<CategoryPref> Categories { get; set; } = [];
@@ -32,7 +54,7 @@ public sealed class SortOptions
 public static class SmartSorter
 {
     public static Placement Plan(DesktopSnapshot desktop, IReadOnlyDictionary<string, string> categoryByKey,
-        SortOptions options, DisplaySetup setup)
+        SortOptions options, DisplaySetup setup, Func<DesktopIcon, double>? weight = null)
     {
         var targets = new Dictionary<string, Pt>(StringComparer.OrdinalIgnoreCase);
         var board = new Board(setup, desktop.Spacing, desktop.IconSize);
@@ -44,11 +66,29 @@ public static class SmartSorter
 
         var byCategory = desktop.Icons.ToLookup(CategoryOf);
         var overflow = new List<(DesktopIcon Icon, Grid Home)>();
-        foreach (var perScreen in options.Categories.Where(c => !c.Skip)
+        List<DesktopIcon> Ordered(string category) => byCategory[category]
+            .OrderByDescending(i => weight?.Invoke(i) ?? 0).ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+        // Areas first, so the other groups can flow around them.
+        var withArea = options.Categories.Where(c => !c.Skip && c.Area is not null && board.GridOf(c.Area.ScreenId) is not null).ToList();
+        foreach (var pref in withArea)
+        {
+            var grid = board.GridOf(pref.Area!.ScreenId)!;
+            var cells = InFlow(pref.Area.Cells(grid), options).ToList();
+            var free = new Queue<Cell>(cells.Where(c => board.IsFree(grid, c)));
+            foreach (var icon in Ordered(pref.Id))
+            {
+                if (free.TryDequeue(out var cell) && board.Take(grid, cell)) targets[icon.Key] = grid.PosOf(cell);
+                else overflow.Add((icon, grid));
+            }
+            foreach (var cell in cells) board.Reserve(grid, cell);
+        }
+
+        foreach (var perScreen in options.Categories.Where(c => !c.Skip && !withArea.Contains(c))
                      .GroupBy(c => board.GridOf(c.ScreenId) ?? board.Grids[0]))
         {
             var groups = perScreen
-                .Select(c => byCategory[c.Id].OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList())
+                .Select(c => Ordered(c.Id))
                 .Where(g => g.Count > 0).ToList();
             PlaceGroups(board, perScreen.Key, groups, options, targets, overflow);
         }
@@ -60,6 +100,13 @@ public static class SmartSorter
             else unplaced++;
         }
         return new Placement(targets, 0, unplaced, true);
+    }
+
+    /// <summary>Puts cells in the order in which icons should fill them.</summary>
+    public static IEnumerable<Cell> InFlow(IEnumerable<Cell> cells, SortOptions options)
+    {
+        int Col(Cell c) => options.FromRight ? -c.Col : c.Col;
+        return options.Flow == SortFlow.Columns ? cells.OrderBy(Col).ThenBy(c => c.Row) : cells.OrderBy(c => c.Row).ThenBy(Col);
     }
 
     static void PlaceGroups(Board board, Grid grid, List<List<DesktopIcon>> groups, SortOptions options,

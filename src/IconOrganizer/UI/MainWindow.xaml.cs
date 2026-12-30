@@ -21,7 +21,8 @@ public partial class MainWindow : Window
     /// <summary>The layout picked on the Screens page, kept while the list is rebuilt.</summary>
     Layout? _picked;
     string _group = Category.All[0].Id;
-    bool _filling, _quitting;
+    bool _filling, _quitting, _busy;
+    readonly Hotkeys _hotkeys;
 
     /// <summary>The user closed the window and doesn't want the app to stay in the tray.</summary>
     public event Action? CloseRequested;
@@ -33,7 +34,9 @@ public partial class MainWindow : Window
     {
         _controller = controller;
         _filling = true;
+        Themes.Apply(Data.Theme);
         InitializeComponent();
+        ThemeBox.ItemsSource = Themes.All;
         CutWindowButtons();
         _filling = false;
 
@@ -51,8 +54,12 @@ public partial class MainWindow : Window
         // The window handle also receives display changes while the window has never been shown.
         var handle = new WindowInteropHelper(this).EnsureHandle();
         HwndSource.FromHwnd(handle)!.AddHook(OnMessage);
+        _hotkeys = new Hotkeys(handle);
+        Map.IconDropped += DropIcon;
+        Map.AreaDrawn += SetArea;
         ShowClock();
         Fill();
+        RegisterHotkeys();
     }
 
     nint OnMessage(nint hwnd, int message, nint w, nint l, ref bool handled)
@@ -60,6 +67,7 @@ public partial class MainWindow : Window
         const int WM_DISPLAYCHANGE = 0x7E;
         if (message == WM_DISPLAYCHANGE) _controller.DisplayChanged();
         else if (message == TaskbarCreated) _controller.ExplorerRestarted();
+        else if (message == Hotkeys.Message && _hotkeys.ActionOf((int)w) is { } action) _ = RunHotkey(action);
         return 0;
     }
 
@@ -87,9 +95,13 @@ public partial class MainWindow : Window
         var sheet = new BitmapImage(new Uri("pack://application:,,,/JustAnotherIconOrganizer;component/Assets/window_buttons2.png"));
         foreach (var (button, x) in new[] { (MinButton, 4), (MaxButton, 26), (CloseButton, 48) })
         {
-            var image = new Image { Source = new CroppedBitmap(sheet, new Int32Rect(x, 2, 18, 18)), Stretch = Stretch.Fill };
-            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
-            button.Content = image;
+            // Used as a mask, so the pixels take the colour of the theme.
+            var mask = new ImageBrush(new CroppedBitmap(sheet, new Int32Rect(x, 2, 18, 18)));
+            RenderOptions.SetBitmapScalingMode(mask, BitmapScalingMode.NearestNeighbor);
+            var pixels = new System.Windows.Shapes.Rectangle { OpacityMask = mask };
+            RenderOptions.SetBitmapScalingMode(pixels, BitmapScalingMode.NearestNeighbor);
+            pixels.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Indigo");
+            button.Content = pixels;
         }
     }
 
@@ -131,6 +143,10 @@ public partial class MainWindow : Window
             PlaceNewBox.IsChecked = Data.PlaceNewIcons;
             TrayBox.IsChecked = Data.CloseToTray;
             AnimateBox.IsChecked = Data.Animate;
+            BoxesBox.IsChecked = Data.ShowBoxes;
+            ThemeBox.SelectedItem = Themes.Current;
+            if (!HotkeyList.IsKeyboardFocusWithin) FillHotkeys();
+            if (!TriggerList.IsKeyboardFocusWithin) FillTriggers();
         }
         finally { _filling = false; }
         DrawMap();
@@ -165,6 +181,7 @@ public partial class MainWindow : Window
     void FillSort()
     {
         FlowBox.SelectedIndex = (int)Data.Sort.Flow;
+        OrderBox.SelectedIndex = (int)Data.Sort.Order;
         GapsBox.IsChecked = Data.Sort.Gaps;
         RightBox.IsChecked = Data.Sort.FromRight;
 
@@ -178,7 +195,7 @@ public partial class MainWindow : Window
         places.Add(new Place("Leave alone", null, true));
 
         var counts = _controller.Kinds.Values.CountBy(k => k.Category).ToDictionary();
-        var rows = Data.Sort.Categories.Select(c => new GroupRow(c, counts.GetValueOrDefault(c.Id), places, _ => SortChanged())).ToList();
+        var rows = Data.Sort.Categories.Select(c => new GroupRow(c, counts.GetValueOrDefault(c.Id), places, _ => { SortChanged(); Dispatcher.BeginInvoke(Fill); })).ToList();
         GroupList.ItemsSource = rows;
         GroupList.SelectedItem = rows.FirstOrDefault(r => r.Pref.Id == _group);
         FillIcons();
@@ -187,6 +204,7 @@ public partial class MainWindow : Window
     void FillIcons()
     {
         IconsPanel.Header = Category.Get(_group).Name;
+        ClearAreaButton.IsEnabled = Data.Sort.Categories.Single(c => c.Id == _group).Area is not null;
         var choices = Category.All.Select(c => new CategoryChoice(c.Name, c.Id)).ToList();
         var chosen = choices.Append(new CategoryChoice("(decide for me)", null)).ToList();
         var rows = _controller.Desktop.Icons
@@ -195,7 +213,7 @@ public partial class MainWindow : Window
             .Select(i => new IconRow(i, _controller.Kinds[i.Key], _controller.Images.GetValueOrDefault(i.Key),
                 Data.Overrides.ContainsKey(i.Key) ? chosen : choices,
                 // Wait until the drop-down has finished before its row is rebuilt.
-                (key, category) => Dispatcher.BeginInvoke(() => _controller.SetCategory(key, category))))
+                (key, category) => Dispatcher.BeginInvoke(() => { ForgetEdits("sort"); _controller.SetCategory(key, category); })))
             .ToList();
         IconList.ItemsSource = rows;
         NoIcons.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -218,21 +236,7 @@ public partial class MainWindow : Window
         if (_picked is null) return;
         HistoryPanel.Header = $"Layout from {_picked.SavedAt:d MMM HH:mm}";
         HistoryMap.Show(_picked.Setup, _picked.Icons.Select(i =>
-            new MapIcon(i.Name, i.Pos, _controller.Images.GetValueOrDefault(i.Key), null, "")).ToList(), _controller.Desktop.IconSize);
-    }
-
-    void DrawMap()
-    {
-        var sorting = NavSort.IsChecked == true;
-        var plan = sorting ? _controller.PlanSort().Targets : Selected is { } p ? _controller.PlanLayout(p.Layout).Targets : null;
-        MapPanel.Header = sorting ? "Preview: after sorting" : Selected is { } s ? $"Preview: {s.Name}" : "Your desktop now";
-        var icons = _controller.Desktop.Icons.Select(i =>
-        {
-            var category = _controller.Kinds.TryGetValue(i.Key, out var k) ? Category.Get(k.Category) : Category.All[^1];
-            return new MapIcon(i.Name, plan?.GetValueOrDefault(i.Key, i.Pos) ?? i.Pos, _controller.Images.GetValueOrDefault(i.Key),
-                sorting ? DesktopMap.Frozen(category.Color) : null, sorting ? category.Name : "");
-        }).ToList();
-        Map.Show(_controller.Setup, icons, _controller.Desktop.IconSize);
+            new MapIcon(i.Key, i.Name, i.Pos, _controller.Images.GetValueOrDefault(i.Key), null, "")).ToList(), _controller.Desktop.IconSize);
     }
 
     // ---- Events ----
@@ -245,18 +249,26 @@ public partial class MainWindow : Window
         PresetsPage.Visibility = If(NavPresets.IsChecked);
         SortPage.Visibility = If(NavSort.IsChecked);
         ScreensPage.Visibility = If(NavScreens.IsChecked);
+        AutoPage.Visibility = If(NavAuto.IsChecked);
+        CleanPage.Visibility = If(NavClean.IsChecked);
         SettingsPage.Visibility = If(NavSettings.IsChecked);
+        StopDrawing();
         DrawMap();
+        if (NavAuto.IsChecked == true) _ = LoadAppsAsync();
+        if (NavClean.IsChecked == true) _ = LookForClutterAsync();
     }
 
     /// <summary>Greys out everything that moves icons until the current move is done.</summary>
     async Task Busy(Func<Task> work)
     {
-        Button[] buttons = [ApplyButton, SortButton, SaveButton, UpdateButton, DeleteButton, UndoButton, RefreshButton];
+        if (_busy) return;
+        _busy = true;
+        Button[] buttons = [ApplyButton, SortButton, SaveButton, UpdateButton, DeleteButton, UndoButton, RefreshButton, MoveEditsButton, KeepEditsButton, RecycleButton, LookButton];
         foreach (var b in buttons) b.IsEnabled = false;
         try { await work(); }
         finally
         {
+            _busy = false;
             foreach (var b in buttons) b.IsEnabled = true;
             UndoButton.IsEnabled = Data.Undo.Count > 0;
         }
@@ -288,8 +300,17 @@ public partial class MainWindow : Window
     }
 
     async void Apply_Click(object s, RoutedEventArgs e) => await ApplySelected();
-    async Task ApplySelected() { if (Selected is { } p) await Busy(() => _controller.ApplyPresetAsync(p)); }
-    async void Update_Click(object s, RoutedEventArgs e) { if (Selected is { } p) await Busy(() => _controller.UpdatePresetAsync(p)); }
+    async Task ApplySelected()
+    {
+        if (Selected is not { } p) return;
+        await Busy(async () =>
+        {
+            if (Edits is { } plan) { if (await _controller.ApplyPlanAsync(plan, $"Applied \"{p.Name}\" with your changes")) ForgetEdits(View); }
+            else await _controller.ApplyPresetAsync(p);
+        });
+    }
+
+    async void Update_Click(object s, RoutedEventArgs e) { if (Selected is { } p) { ForgetEdits(View); await Busy(() => _controller.UpdatePresetAsync(p)); } }
 
     void Delete_Click(object s, RoutedEventArgs e)
     {
@@ -302,6 +323,7 @@ public partial class MainWindow : Window
         }
         ResetDelete();
         _controller.DeletePreset(preset);
+        RegisterHotkeys();
     }
 
     void ResetDelete()
@@ -325,6 +347,7 @@ public partial class MainWindow : Window
     {
         if (_filling || GroupList.SelectedItem is not GroupRow row) return;
         _group = row.Pref.Id;
+        StopDrawing();
         FillIcons();
     }
 
@@ -350,16 +373,24 @@ public partial class MainWindow : Window
         Data.Sort.Flow = (SortFlow)FlowBox.SelectedIndex;
         Data.Sort.Gaps = GapsBox.IsChecked == true;
         Data.Sort.FromRight = RightBox.IsChecked == true;
+        Data.Sort.Order = (SortOrder)OrderBox.SelectedIndex;
         SortChanged();
+        if (s == OrderBox) _ = _controller.RefreshAsync();  // reads how often things are used
     }
 
     void SortChanged()
     {
+        ForgetEdits("sort");
         _controller.Save();
         DrawMap();
     }
 
-    async void Sort_Click(object s, RoutedEventArgs e) => await Busy(_controller.ApplySortAsync);
+    async void Sort_Click(object s, RoutedEventArgs e) => await Busy(async () =>
+    {
+        if (Edits is { } plan) { if (await _controller.ApplyPlanAsync(plan, "Sorted your desktop with your changes")) ForgetEdits(View); }
+        else await _controller.ApplySortAsync();
+    });
+
     async void Undo_Click(object s, RoutedEventArgs e) => await Busy(_controller.UndoAsync);
     async void Refresh_Click(object s, RoutedEventArgs e) => await Busy(_controller.RefreshAsync);
 
@@ -382,9 +413,11 @@ public partial class MainWindow : Window
         Data.PlaceNewIcons = PlaceNewBox.IsChecked == true;
         Data.CloseToTray = TrayBox.IsChecked == true;
         Data.Animate = AnimateBox.IsChecked == true;
+        Data.ShowBoxes = BoxesBox.IsChecked == true;
         if (s == AutostartBox) Autostart.Enabled = AutostartBox.IsChecked == true;
         _controller.Save();
         UpdateAnimation();
+        if (s == BoxesBox) _controller.NotifyChanged();
     }
 
     void Folder_Click(object s, RoutedEventArgs e)

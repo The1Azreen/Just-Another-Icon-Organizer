@@ -3,7 +3,7 @@ namespace IconOrganizer.Core;
 /// <summary>Finds a spot for a new icon next to the icons of its own category, wherever those are now.</summary>
 public static class NewIconPlacer
 {
-    /// <summary>Returns null when the category has no icons on the desktop to join, or its screens are full.</summary>
+    /// <summary>Returns null when the category has no area and no icons on the desktop to join, or its screens are full.</summary>
     public static Pt? FindSpot(string iconKey, string category, DesktopSnapshot desktop,
         Func<string, string?> categoryOf, SortOptions options, DisplaySetup setup)
     {
@@ -16,6 +16,10 @@ public static class NewIconPlacer
             var grid = board.GridAt(icon.Pos);
             if (categoryOf(icon.Key) == category) family.Add((grid, grid.CellOf(icon.Pos)));
         }
+
+        if (options.Categories.FirstOrDefault(c => c.Id == category)?.Area is { } area && board.GridOf(area.ScreenId) is { } home)
+            foreach (var cell in SmartSorter.InFlow(area.Cells(home), options))
+                if (board.IsFree(home, cell)) return home.PosOf(cell);
 
         var best = family.Select(f => f.Grid).Distinct()
             .SelectMany(g => g.Cells().Where(c => board.IsFree(g, c)).Select(c => (Grid: g, Cell: c, Score: Score(g, c))))

@@ -1,5 +1,7 @@
+using System.Windows;
 using System.Windows.Media;
 using IconOrganizer.Core;
+using Trigger = IconOrganizer.Core.Trigger;
 
 namespace IconOrganizer.UI;
 
@@ -7,16 +9,18 @@ namespace IconOrganizer.UI;
 
 sealed record PresetRow(Preset Preset, string Name, string Detail, string When);
 
-sealed record Place(string Name, string? ScreenId, bool Skip);
+sealed record Place(string Name, string? ScreenId, bool Skip, bool OwnArea = false);
 
 sealed class GroupRow(CategoryPref pref, int count, List<Place> places, Action<GroupRow> changed)
 {
-    Place _place = places.FirstOrDefault(p => p.Skip == pref.Skip && (pref.Skip || p.ScreenId == pref.ScreenId)) ?? places[0];
+    readonly List<Place> _places = pref.Area is null ? places : [new("Own area", null, false, true), .. places];
+    Place _place = pref.Area is not null && !pref.Skip ? new("Own area", null, false, true)
+        : places.FirstOrDefault(p => p.Skip == pref.Skip && (pref.Skip || p.ScreenId == pref.ScreenId)) ?? places[0];
     public CategoryPref Pref => pref;
     public string Name => Category.Get(pref.Id).Name;
     public Brush Color { get; } = DesktopMap.Frozen(Category.Get(pref.Id).Color);
     public int Count => count;
-    public List<Place> Places => places;
+    public List<Place> Places => _places;
     public Place Place
     {
         get => _place;
@@ -24,7 +28,8 @@ sealed class GroupRow(CategoryPref pref, int count, List<Place> places, Action<G
         {
             if (value is null || value == _place) return;
             _place = value;
-            (pref.ScreenId, pref.Skip) = (value.ScreenId, value.Skip);
+            if (!value.OwnArea) (pref.ScreenId, pref.Area) = (value.ScreenId, null);
+            pref.Skip = value.Skip;
             changed(this);
         }
     }
@@ -96,7 +101,7 @@ sealed class SetupRow : System.ComponentModel.INotifyPropertyChanged
         }
     }
     public string Status => Active ? "in use now" : $"last used {_profile.LastSeen:d MMM yyyy}";
-    public Brush StatusColor => DesktopMap.Frozen(Active ? "#FF6FF2" : "#CFC6EA");
+    public Brush StatusColor => (Brush)Application.Current.FindResource(Active ? "Teal" : "Soft");
     public string Detail => _profile.Setup.Describe() + (_profile.Last is { } l ? $"  ·  {l.Icons.Count} icons remembered, {_profile.History.Count} earlier layouts" : "  ·  nothing remembered yet");
 
     public string Name
@@ -122,3 +127,72 @@ sealed class SetupRow : System.ComponentModel.INotifyPropertyChanged
         }
     }
 }
+
+sealed record AppChoice(string Name, string App);
+
+sealed record ActionChoice(string Name, string? PresetId);
+
+/// <summary>A trigger on the Automatic page.</summary>
+sealed class TriggerRow(Trigger trigger, List<AppChoice> apps, List<ActionChoice> actions, Action changed, Action<Trigger> browse)
+{
+    static Visibility If(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+    public Trigger Trigger => trigger;
+    public Visibility AppVisible => If(trigger.Kind == TriggerKind.AppStarts);
+    public Visibility TimeVisible => If(trigger.Kind == TriggerKind.Time);
+    public string When => trigger.Kind == TriggerKind.Time ? "Every day at" : "When this opens";
+    public List<AppChoice> Apps => apps;
+    public List<ActionChoice> Actions => actions;
+
+    public AppChoice? App
+    {
+        get => apps.FirstOrDefault(a => a.App.Equals(trigger.App, StringComparison.OrdinalIgnoreCase));
+        set
+        {
+            if (value is null || value.App == trigger.App) return;
+            if (value.App.Length == 0) { browse(trigger); return; }
+            trigger.App = value.App;
+            changed();
+        }
+    }
+
+    public string Time
+    {
+        get => trigger.Time.ToString("HH:mm");
+        set
+        {
+            if (!TimeOnly.TryParse(value, out var time) || time == trigger.Time) return;
+            trigger.Time = time;
+            changed();
+        }
+    }
+
+    public ActionChoice Action
+    {
+        get => actions.FirstOrDefault(a => a.PresetId == trigger.PresetId) ?? actions[0];
+        set
+        {
+            if (value is null || value.PresetId == trigger.PresetId) return;
+            trigger.PresetId = value.PresetId;
+            changed();
+        }
+    }
+
+    public bool PutBack
+    {
+        get => trigger.PutBack;
+        set { trigger.PutBack = value; changed(); }
+    }
+}
+
+/// <summary>A shortcut on the Clean up page.</summary>
+sealed class ClutterRow(ClutterItem item, ImageSource? image)
+{
+    public ClutterItem Item => item;
+    public string Name => item.Name;
+    public string Reason => item.Reason;
+    public ImageSource? Image => image;
+    /// <summary>Broken shortcuts are ticked to begin with. Which of several duplicates should go is up to the user.</summary>
+    public bool Remove { get; set; } = item.Group == 0;
+}
+
+sealed record HotkeyRow(string Action, string Name, string Gesture);

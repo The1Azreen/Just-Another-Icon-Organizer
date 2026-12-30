@@ -16,6 +16,7 @@ public sealed record AppInfo
     public string Description { get; init; } = "";
     /// <summary>Name of a game engine or store library found next to the program.</summary>
     public string? GameEngine { get; init; }
+    public DateTime Created { get; init; }
 }
 
 public sealed record Classification(string Category, string Reason);
