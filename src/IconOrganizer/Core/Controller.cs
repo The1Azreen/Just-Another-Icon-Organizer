@@ -28,6 +28,10 @@ public sealed class Controller : IDisposable
     readonly SemaphoreSlim _oneChange = new(1, 1);
     DateTime? _checkRestoreAt;
     bool _explorerRestarted;
+    /// <summary>New icons seen once, and where. They are placed when they are still there the next time.</summary>
+    readonly Dictionary<string, Pt> _arrivals = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Icons that arrived while the app was running and have been dealt with.</summary>
+    readonly HashSet<string> _seen = new(StringComparer.OrdinalIgnoreCase);
     Dictionary<string, Pt>? _restored;
     bool _ticking;
 
@@ -314,7 +318,9 @@ public sealed class Controller : IDisposable
         if (_windows.ReadScreens().Key != setup.Key || _tracker.Changing) return;
         var moved = desktop.Icons.Count != Desktop.Icons.Count || !desktop.Icons.ToHashSet().SetEquals(Desktop.Icons);
         var profile = Remember(setup);
+        if (desktop.Renaming) return;  // moving icons now would end the typing
         desktop = await PutReturnedIconsBackAsync(desktop, setup, profile);
+        desktop = await PlaceNewIconsAsync(desktop, setup, profile);
         if (_tracker.Offer(Layout.From(desktop, setup, _windows.Now()), profile.Last, _windows.Now()) is { } confirmed)
         {
             profile.Record(confirmed);
@@ -332,7 +338,7 @@ public sealed class Controller : IDisposable
     /// <summary>Updates often delete a shortcut and create it again. Such an icon goes back to its old place if that is still free.</summary>
     async Task<DesktopSnapshot> PutReturnedIconsBackAsync(DesktopSnapshot desktop, DisplaySetup setup, SetupProfile profile)
     {
-        if (_tracker.Hold || profile.Gone.Count == 0) return desktop;
+        if (_tracker.Hold || desktop.AutoArrange || profile.Gone.Count == 0) return desktop;
         var returned = profile.Gone.Where(g => desktop.Icons.Any(i => g.Is(i.Key))).ToList();
         if (returned.Count == 0) return desktop;
 
@@ -344,6 +350,64 @@ public sealed class Controller : IDisposable
             desktop = await _shell.Run(() => { _windows.MoveIcons(targets); return _windows.ReadDesktop(); });
         profile.Gone.RemoveAll(returned.Contains);  // once is enough: after this the user may move it anywhere
         Save();
+        return desktop;
+    }
+
+    /// <summary>Puts icons that are new since the last remembered layout with others of their kind.</summary>
+    async Task<DesktopSnapshot> PlaceNewIconsAsync(DesktopSnapshot desktop, DisplaySetup setup, SetupProfile profile)
+    {
+        // Without a remembered layout there is no telling which icons are new.
+        if (!Data.PlaceNewIcons || desktop.AutoArrange || _tracker.Hold || profile.Last is null)
+        {
+            _arrivals.Clear();
+            return desktop;
+        }
+
+        var known = Data.Setups.SelectMany(s => (s.Last?.Icons ?? []).Concat(s.Gone.Select(g => g.Icon))).Select(i => i.Key)
+            .Concat(_seen).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var present = desktop.Icons.Select(i => i.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // A renamed icon also has a key nobody has seen, but it sits where an icon has just disappeared.
+        var vacated = profile.Last.Icons.Where(i => !present.Contains(i.Key)).Select(i => i.Pos).ToHashSet();
+
+        var ready = new List<DesktopIcon>();
+        foreach (var icon in desktop.Icons.Where(i => !known.Contains(i.Key)))
+        {
+            if (vacated.Contains(icon.Pos)) _seen.Add(icon.Key);
+            else if (!_arrivals.TryGetValue(icon.Key, out var before)) _arrivals[icon.Key] = icon.Pos;
+            else
+            {
+                _arrivals.Remove(icon.Key);
+                _seen.Add(icon.Key);
+                if (before == icon.Pos) ready.Add(icon);  // otherwise the user has already put it somewhere
+            }
+        }
+        foreach (var gone in _arrivals.Keys.Where(k => !present.Contains(k)).ToList()) _arrivals.Remove(gone);
+        if (ready.Count == 0) return desktop;
+
+        Desktop = desktop;
+        await ClassifyAsync();
+        var kinds = Kinds;
+        var plan = desktop;
+        var targets = new Dictionary<string, Pt>(StringComparer.OrdinalIgnoreCase);
+        var groups = new HashSet<string>();
+        foreach (var icon in ready)
+        {
+            if (!kinds.TryGetValue(icon.Key, out var kind) || kind.Category == Category.Other) continue;
+            if (Data.Sort.Categories.Any(c => c.Id == kind.Category && c.Skip)) continue;
+            if (NewIconPlacer.FindSpot(icon.Key, kind.Category, plan, k => kinds.GetValueOrDefault(k)?.Category, Data.Sort, setup) is not { } spot) continue;
+            targets[icon.Key] = spot;
+            groups.Add(kind.Category);
+            plan = plan with { Icons = plan.Icons.Select(i => i.Key == icon.Key ? i with { Pos = spot } : i).ToList() };
+        }
+        // Classifying took a moment, in which a screen may have gone or the user may have moved things by hand.
+        if (targets.Count == 0 || _tracker.Changing || _oneChange.CurrentCount == 0) return desktop;
+
+        desktop = await _shell.Run(() => { _windows.MoveIcons(targets); return _windows.ReadDesktop(); });
+        Desktop = desktop;
+        var what = targets.Count == 1 ? $"\"{ready.First(i => targets.ContainsKey(i.Key)).Name}\"" : $"{targets.Count} new icons";
+        var where = groups.Count == 1 ? Category.Get(groups.First()).Name : "their groups";
+        Said?.Invoke($"Put {what} with {where}", false);
+        Changed?.Invoke();
         return desktop;
     }
 

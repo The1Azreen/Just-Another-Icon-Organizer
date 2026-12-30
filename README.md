@@ -10,6 +10,7 @@ Saves and restores where your Windows desktop icons are, remembers a layout for 
 - **Screens.** Each combination of screens has its own memory. Unplug a monitor and the app asks what to do: fit your last layout, use a preset, or leave the icons. Plug it back in and the icons return to where they were. You can choose a different behaviour for each combination, such as always applying a certain preset.
 - **Layout history.** Up to ten earlier layouts are kept for each combination of screens. Pick one on the Screens page to see it, and use it if you want it back. A layout is kept when three or more icons change, or when it lasted at least ten minutes.
 - **Smart Sort.** Groups icons into games, launchers, development, creative, internet and so on. It looks at the name, the shortcut's target, the publisher and the files next to the program, and tells you why it chose a group. Everything happens on your PC. You choose the order of the groups and which screen each goes on, and you can move any icon to another group; it remembers that.
+- **New icons join their group.** When something new lands on the desktop, it moves next to other icons of its kind, wherever those are. Icons you drag, rename or have set to "Leave alone" aren't touched. You can turn this off in Settings.
 - **Undo** for the last ten changes.
 
 Screen changes are only noticed while the app is running, so turn on **Settings > Start with Windows** if you use that feature. It stays next to the clock when you close the window.

@@ -227,7 +227,9 @@
             <ComboBox x:Name="NewSetupBox" Width="380" HorizontalAlignment="Left" SelectionChanged="Setting_Changed" AutomationProperties.Name="When new screens appear">
               <ComboBoxItem>Ask me what to do</ComboBoxItem><ComboBoxItem>Fit my last layout to them</ComboBoxItem><ComboBoxItem>Leave the icons alone</ComboBoxItem>
             </ComboBox>
-            <CheckBox x:Name="AutostartBox" Margin="0,22,0,0" Click="Setting_Changed">Start with Windows</CheckBox>
+            <CheckBox x:Name="PlaceNewBox" Margin="0,22,0,0" Click="Setting_Changed">Put new icons with their Smart Sort group</CheckBox>
+            <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">A new icon joins others of its kind, wherever those are. Icons you drag yourself stay where you put them.</TextBlock>
+            <CheckBox x:Name="AutostartBox" Margin="0,16,0,0" Click="Setting_Changed">Start with Windows</CheckBox>
             <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">Screen changes are only noticed while the app is running, so this is worth turning on.</TextBlock>
             <CheckBox x:Name="TrayBox" Margin="0,16,0,0" Click="Setting_Changed">Keep running next to the clock when I close the window</CheckBox>
             <CheckBox x:Name="AnimateBox" Margin="0,16,0,0" Click="Setting_Changed">Animated night sky</CheckBox>

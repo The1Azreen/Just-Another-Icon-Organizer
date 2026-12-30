@@ -19,6 +19,8 @@ public sealed class AppData
     public string ActiveSetupKey { get; set; } = "";
     public NewSetupAction OnNewSetup { get; set; } = NewSetupAction.Ask;
     public bool CloseToTray { get; set; } = true;
+    /// <summary>Move icons that are new on the desktop next to others of their Smart Sort group.</summary>
+    public bool PlaceNewIcons { get; set; } = true;
     public bool Animate { get; set; } = true;
     public SortOptions Sort { get; set; } = new();
     /// <summary>Categories the user picked by hand, by icon key.</summary>

@@ -58,8 +58,8 @@ public sealed record DisplaySetup
 /// <summary>An icon as it is on the desktop now. Positions are in screen coordinates.</summary>
 public sealed record DesktopIcon(string Key, string Name, Pt Pos);
 
-/// <summary>What the desktop looks like at one moment.</summary>
-public sealed record DesktopSnapshot(List<DesktopIcon> Icons, Pt Spacing, int IconSize, bool AutoArrange, bool SnapToGrid);
+/// <summary>What the desktop looks like at one moment. Renaming means the user is typing a new name for an icon.</summary>
+public sealed record DesktopSnapshot(List<DesktopIcon> Icons, Pt Spacing, int IconSize, bool AutoArrange, bool SnapToGrid, bool Renaming = false);
 
 public sealed record SavedIcon(string Key, string Name, Pt Pos);
 

@@ -17,8 +17,6 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <ApplicationDefinition Include="UI\App.xaml" />
-    <Page Remove="UI\App.xaml" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <Using Include="System.IO" />

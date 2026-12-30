@@ -128,6 +128,7 @@ public partial class MainWindow : Window
 
             NewSetupBox.SelectedIndex = (int)Data.OnNewSetup;
             AutostartBox.IsChecked = Autostart.Enabled;
+            PlaceNewBox.IsChecked = Data.PlaceNewIcons;
             TrayBox.IsChecked = Data.CloseToTray;
             AnimateBox.IsChecked = Data.Animate;
         }
@@ -378,6 +379,7 @@ public partial class MainWindow : Window
     {
         if (_filling) return;
         Data.OnNewSetup = (NewSetupAction)NewSetupBox.SelectedIndex;
+        Data.PlaceNewIcons = PlaceNewBox.IsChecked == true;
         Data.CloseToTray = TrayBox.IsChecked == true;
         Data.Animate = AnimateBox.IsChecked == true;
         if (s == AutostartBox) Autostart.Enabled = AutostartBox.IsChecked == true;

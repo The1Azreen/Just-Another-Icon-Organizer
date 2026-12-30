@@ -257,6 +257,128 @@ public sealed class ControllerTests : IDisposable
         Assert.Equal(icon.Pos, _desktop.Icons.Single(i => i.Key == icon.Key).Pos);
     }
 
+    /// <summary>A desktop with two creative apps in the first column and a browser in the third.</summary>
+    async Task Grouped()
+    {
+        _desktop = Desktop(Icon("Blender", 23, 2), Icon("Krita", 23, 222), Icon("Firefox", 327, 2));
+        await Wait(30);
+        Assert.NotNull(_app.ActiveProfile!.Last);
+    }
+
+    void Add(DesktopIcon icon) => _desktop = _desktop with { Icons = [.. _desktop.Icons, icon] };
+    Pt PlaceOf(string name) => _desktop.Icons.Single(i => i.Name == name).Pos;
+
+    [Fact]
+    public async Task A_new_icon_joins_its_group_and_is_remembered_there()
+    {
+        await Grouped();
+        Add(Icon("GIMP", 1847, 1102));
+        await Wait(60);
+        Assert.Equal(new Pt(23, 442), PlaceOf("GIMP"));
+        Assert.Contains(_app.ActiveProfile!.Last!.Icons, i => i.Name == "GIMP" && i.Pos == new Pt(23, 442));
+
+        Move(new Dictionary<string, Pt> { [Icon("GIMP", 0, 0).Key] = new(1847, 1102) });
+        await Wait(60);
+        Assert.Equal(new Pt(1847, 1102), PlaceOf("GIMP"));
+    }
+
+    [Fact]
+    public async Task Several_new_icons_get_a_cell_each()
+    {
+        await Grouped();
+        Add(Icon("GIMP", 1847, 2));
+        Add(Icon("Inkscape", 1847, 222));
+        Add(Icon("Vivaldi", 1847, 442));
+        await Wait(60);
+        Assert.Equal([new Pt(23, 442), new Pt(23, 662), new Pt(327, 222)], new[] { PlaceOf("GIMP"), PlaceOf("Inkscape"), PlaceOf("Vivaldi") });
+    }
+
+    [Fact]
+    public async Task New_icons_stay_put_when_nothing_should_move_them()
+    {
+        await Grouped();
+        Add(Icon("Zzyzx", 1847, 2));       // not recognised
+        Add(Icon("Discord", 1847, 222));   // recognised, but there is no group to join
+        await Wait(60);
+        Assert.Equal(new Pt(1847, 2), PlaceOf("Zzyzx"));
+        Assert.Equal(new Pt(1847, 222), PlaceOf("Discord"));
+
+        _app.Data.Sort.Categories.Single(c => c.Id == "creative").Skip = true;
+        Add(Icon("GIMP", 1847, 442));
+        await Wait(60);
+        Assert.Equal(new Pt(1847, 442), PlaceOf("GIMP"));
+
+        _app.Data.PlaceNewIcons = false;
+        Add(Icon("Vivaldi", 1847, 662));
+        await Wait(60);
+        Assert.Equal(new Pt(1847, 662), PlaceOf("Vivaldi"));
+    }
+
+    [Fact]
+    public async Task Icons_the_user_drags_or_renames_stay_put()
+    {
+        await Grouped();
+        Move(new Dictionary<string, Pt> { [Icon("Krita", 0, 0).Key] = new(1847, 1102) });
+        await Wait(60);
+        _desktop = _desktop with { Icons = _desktop.Icons.Select(i => i.Name == "Krita" ? Icon("Krita paint", i.Pos.X, i.Pos.Y) : i).ToList() };
+        await Wait(60);
+        Assert.Equal(new Pt(1847, 1102), PlaceOf("Krita paint"));
+
+        // Dragged somewhere right after it arrived.
+        Add(Icon("GIMP", 479, 2));
+        while (!await SeenOnce("GIMP")) { }
+        Move(new Dictionary<string, Pt> { [Icon("GIMP", 0, 0).Key] = new(631, 882) });
+        await Wait(60);
+        Assert.Equal(new Pt(631, 882), PlaceOf("GIMP"));
+    }
+
+    async Task<bool> SeenOnce(string name)
+    {
+        await Wait(1);
+        return _app.Desktop.Icons.Any(i => i.Name == name);
+    }
+
+    [Fact]
+    public async Task Nothing_moves_while_an_icon_is_being_renamed()
+    {
+        await Grouped();
+        Add(Icon("GIMP", 1847, 2));
+        _desktop = _desktop with { Renaming = true };
+        await Wait(60);
+        Assert.Equal(new Pt(1847, 2), PlaceOf("GIMP"));
+        _desktop = _desktop with { Renaming = false };
+        await Wait(60);
+        Assert.Equal(new Pt(23, 442), PlaceOf("GIMP"));
+    }
+
+    [Fact]
+    public async Task Icons_that_load_late_after_sign_in_are_not_new()
+    {
+        await Grouped();
+        var all = _desktop;
+        _app.Save();
+        _desktop = all with { Icons = all.Icons.Take(1).ToList() };
+        using var again = new Controller(new Store(_folder), true, new Platform(() => _screens, () => _desktop, Move, () => false, () => _now));
+        for (var i = 0; i < 40; i++)
+        {
+            if (i == 12) _desktop = all;
+            _now = _now.AddSeconds(1);
+            await again.TickAsync();
+        }
+        Assert.Equal(all.Icons, _desktop.Icons);
+    }
+
+    [Theory]
+    [InlineData(SortFlow.Columns, false, 9, 175, 2)]   // the column is full, so a new one starts beside it
+    [InlineData(SortFlow.Columns, false, 4, 23, 882)]
+    [InlineData(SortFlow.Rows, false, 1, 175, 2)]
+    public void A_group_grows_the_way_it_was_sorted(SortFlow flow, bool right, int count, int x, int y)
+    {
+        var icons = Enumerable.Range(0, count).Select(n => Icon($"g{n}", 23, 2 + 220 * n)).ToArray();
+        var spot = NewIconPlacer.FindSpot("new", "games", Desktop(icons), _ => "games", new SortOptions { Flow = flow, FromRight = right }, Both);
+        Assert.Equal(new Pt(x, y), spot);
+    }
+
     [Fact]
     public void History_ignores_small_steps_and_keeps_ten()
     {

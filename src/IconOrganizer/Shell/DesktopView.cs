@@ -13,7 +13,7 @@ public static class DesktopView
 
     public static DesktopSnapshot Read()
     {
-        var (view, origin) = Open();
+        var (view, origin, list) = Open();
         try
         {
             var icons = new List<DesktopIcon>();
@@ -28,7 +28,8 @@ public static class DesktopView
             var flags = view.GetCurrentFolderFlags();
             view.GetViewModeAndIconSize(out _, out var iconSize);
             return new DesktopSnapshot(icons, new Pt(spacing.X, spacing.Y), iconSize,
-                (flags & FWF_AUTOARRANGE) != 0, (flags & FWF_SNAPTOGRID) != 0);
+                (flags & FWF_AUTOARRANGE) != 0, (flags & FWF_SNAPTOGRID) != 0,
+                Renaming: list != 0 && Native.FindWindowEx(list, 0, "Edit", null) != 0);
         }
         finally { Marshal.FinalReleaseComObject(view); }
     }
@@ -37,7 +38,7 @@ public static class DesktopView
     public static void Move(IReadOnlyDictionary<string, Pt> targets)
     {
         if (targets.Count == 0) return;
-        var (view, origin) = Open();
+        var (view, origin, _) = Open();
         var pidls = new List<nint>();
         try
         {
@@ -95,7 +96,7 @@ public static class DesktopView
     }
 
     /// <summary>Finds the desktop view, and the screen position of its top-left corner (negative when a screen is left of or above the primary).</summary>
-    static (IFolderView2 View, POINT Origin) Open()
+    static (IFolderView2 View, POINT Origin, nint List) Open()
     {
         var windows = (IShellWindows)new ShellWindows();
         try
@@ -109,7 +110,7 @@ public static class DesktopView
             var list = Native.FindWindowEx(hwnd, 0, "SysListView32", null);
             var origin = new POINT();
             Native.ClientToScreen(list != 0 ? list : hwnd, ref origin);
-            return ((IFolderView2)shellView, origin);
+            return ((IFolderView2)shellView, origin, list);
         }
         finally { Marshal.ReleaseComObject(windows); }
     }

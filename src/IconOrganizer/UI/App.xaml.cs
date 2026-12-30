@@ -14,6 +14,15 @@ public partial class App : Application
     Tray? _tray;
     SetupPrompt? _prompt;
 
+    /// <summary>Written out because the Main that WPF generates can go missing when a build reuses files from a publish.</summary>
+    [STAThread]
+    static void Main()
+    {
+        var app = new App();
+        app.InitializeComponent();
+        app.Run();
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
