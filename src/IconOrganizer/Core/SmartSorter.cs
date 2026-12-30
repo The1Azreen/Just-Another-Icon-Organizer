@@ -29,6 +29,8 @@ public sealed class CategoryPref
     public string? ScreenId { get; set; }
     /// <summary>Leave these icons exactly where they are.</summary>
     public bool Skip { get; set; }
+    /// <summary>The user doesn't want this group. Its icons count as "Everything else".</summary>
+    public bool Hidden { get; set; }
     /// <summary>A part of a screen that belongs to this group alone.</summary>
     public Area? Area { get; set; }
 }
@@ -54,11 +56,14 @@ public sealed class SortOptions
 public static class SmartSorter
 {
     public static Placement Plan(DesktopSnapshot desktop, IReadOnlyDictionary<string, string> categoryByKey,
-        SortOptions options, DisplaySetup setup, Func<DesktopIcon, double>? weight = null, Func<string, bool>? isPinned = null)
+        SortOptions options, DisplaySetup setup, Func<DesktopIcon, double>? weight = null, Func<string, bool>? isPinned = null,
+        IReadOnlyCollection<Box>? covered = null)
     {
         var targets = new Dictionary<string, Pt>(StringComparer.OrdinalIgnoreCase);
         var board = new Board(setup, desktop.Spacing, desktop.IconSize);
         if (board.Grids.Count == 0) return new Placement(targets, 0, 0, true);
+
+        foreach (var part in covered ?? []) board.Block(part);
 
         string CategoryOf(DesktopIcon i) => categoryByKey.GetValueOrDefault(i.Key, Category.Other);
         bool Pinned(DesktopIcon i) => isPinned?.Invoke(i.Key) == true;

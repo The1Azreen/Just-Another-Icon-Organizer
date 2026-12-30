@@ -5,10 +5,11 @@ public static class NewIconPlacer
 {
     /// <summary>Returns null when the category has no area and no icons on the desktop to join, or its screens are full.</summary>
     public static Pt? FindSpot(string iconKey, string category, DesktopSnapshot desktop,
-        Func<string, string?> categoryOf, SortOptions options, DisplaySetup setup)
+        Func<string, string?> categoryOf, SortOptions options, DisplaySetup setup, IReadOnlyCollection<Box>? covered = null)
     {
         var board = new Board(setup, desktop.Spacing, desktop.IconSize);
         if (board.Grids.Count == 0) return null;
+        foreach (var part in covered ?? []) board.Block(part);
         var family = new HashSet<(Grid Grid, Cell Cell)>();
         foreach (var icon in desktop.Icons.Where(i => !i.Key.Equals(iconKey, StringComparison.OrdinalIgnoreCase)))
         {

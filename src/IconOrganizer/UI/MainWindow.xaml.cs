@@ -161,8 +161,10 @@ public partial class MainWindow : Window
             UpdatesBox.IsChecked = Data.CheckUpdates;
             FillGroupPage();
             FillBoxes();
+            FillDesktop();
             FillTheme();
             UnusedBox.SelectedItem = UnusedBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == Data.UnusedMonths.ToString()) ?? UnusedBox.Items[0];
+            LooseBox.SelectedItem = LooseBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == Data.LooseDays.ToString()) ?? LooseBox.Items[2];
             if (!HotkeyList.IsKeyboardFocusWithin) FillHotkeys();
             if (!TriggerList.IsKeyboardFocusWithin) FillTriggers();
         }
@@ -214,9 +216,10 @@ public partial class MainWindow : Window
             places.Add(new Place($"{known?.Name ?? "Screen"} (away)", away, false));
         }
         places.Add(new Place("Leave alone", null, true));
+        List<Place> all = [.. places, new Place("Hide group", null, false, Hide: true)];
 
         var counts = _controller.Kinds.Values.CountBy(k => k.Category).ToDictionary();
-        var rows = Data.Sort.Categories.Select(c => new GroupRow(c, Data.GroupOf(c.Id), counts.GetValueOrDefault(c.Id), places, _ => { SortChanged(); Dispatcher.BeginInvoke(Fill); })).ToList();
+        var rows = Data.Sort.Categories.Select(c => new GroupRow(c, Data.GroupOf(c.Id), counts.GetValueOrDefault(c.Id), c.Id == Category.Other ? places : all, _ => Dispatcher.BeginInvoke(GroupEdited))).ToList();
         GroupList.ItemsSource = rows;
         GroupList.SelectedItem = rows.FirstOrDefault(r => r.Pref.Id == _group);
         FillIcons();
@@ -225,9 +228,11 @@ public partial class MainWindow : Window
     void FillIcons()
     {
         IconsPanel.Header = Data.GroupOf(_group).Name;
-        EditGroupButton.Visibility = CustomGroupOf(_group) is null ? Visibility.Collapsed : Visibility.Visible;
+        var keys = _controller.Desktop.Icons.Select(i => i.Key).Where(k => _controller.CategoryOf(k) == _group).ToList();
+        PinGroupButton.IsEnabled = keys.Count > 0;
+        PinGroupButton.ToolTip = keys.Count > 0 && keys.All(_controller.IsPinned) ? "Let the whole group go again" : "Pin the whole group where it is, so sorting and presets don't move it";
         ClearAreaButton.IsEnabled = Data.Sort.Categories.Single(c => c.Id == _group).Area is not null;
-        var choices = Data.AllGroups.Select(c => new CategoryChoice(c.Name, c.Id)).ToList();
+        var choices = Data.VisibleGroups.Select(c => new CategoryChoice(c.Name, c.Id)).ToList();
         var chosen = choices.Append(new CategoryChoice("(decide for me)", null)).ToList();
         var rows = _controller.Desktop.Icons
             .Where(i => _controller.Kinds.TryGetValue(i.Key, out var k) && k.Category == _group)
@@ -279,7 +284,7 @@ public partial class MainWindow : Window
         StopDrawing();
         DrawMap();
         if (NavAuto.IsChecked == true) _ = LoadAppsAsync();
-        if (NavClean.IsChecked == true) _ = LookForClutterAsync();
+        if (NavClean.IsChecked == true) LookAround();
     }
 
     /// <summary>Greys out everything that moves icons until the current move is done.</summary>
@@ -287,7 +292,7 @@ public partial class MainWindow : Window
     {
         if (_busy) return;
         _busy = true;
-        Button[] buttons = [ApplyButton, SortButton, SaveButton, UpdateButton, DeleteButton, UndoButton, RefreshButton, MoveEditsButton, KeepEditsButton, RecycleButton, LookButton];
+        Button[] buttons = [ApplyButton, SortButton, SaveButton, UpdateButton, DeleteButton, UndoButton, RefreshButton, MoveEditsButton, KeepEditsButton, RecycleButton, LookButton, MoveFilesButton, MoveBackButton, AllIconsButton];
         foreach (var b in buttons) b.IsEnabled = false;
         try { await work(); }
         finally
@@ -295,6 +300,8 @@ public partial class MainWindow : Window
             _busy = false;
             foreach (var b in buttons) b.IsEnabled = true;
             UndoButton.IsEnabled = Data.Undo.Count > 0;
+            AllIconsButton.IsEnabled = Data.Page is not null;
+            ShowMoveButtons();
         }
     }
 

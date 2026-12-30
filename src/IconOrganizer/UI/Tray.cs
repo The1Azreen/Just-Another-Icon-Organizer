@@ -23,6 +23,14 @@ sealed class Tray : IDisposable
             foreach (var preset in controller.Data.Presets)
                 menu.Items.Add($"Apply {preset.Name.Replace("&", "&&")}", null, async (_, _) => await controller.ApplyPresetAsync(preset));
             menu.Items.Add("Save current icons as preset", null, async (_, _) => await controller.SavePresetAsync($"Preset {DateTime.Now:d MMM HH:mm}"));
+            if (controller.Data.Pages.Count > 0)
+            {
+                menu.Items.Add(new Forms.ToolStripSeparator());
+                foreach (var page in controller.Data.Pages.Append(null))
+                    menu.Items.Add(new Forms.ToolStripMenuItem(page is null ? "All icons" : page.Name.Replace("&", "&&"), null, async (_, _) => await controller.ShowPageAsync(page)) { Checked = controller.CurrentPage == page });
+                menu.Items.Add(new Forms.ToolStripSeparator());
+            }
+            menu.Items.Add(controller.Data.IconsHidden ? "Show all icons again" : "Hide all icons", null, async (_, _) => await controller.ToggleIconsAsync());
             menu.Items.Add("Smart sort", null, async (_, _) => await controller.ApplySortAsync());
             menu.Items.Add(new Forms.ToolStripMenuItem("Undo", null, async (_, _) => await controller.UndoAsync()) { Enabled = controller.Data.Undo.Count > 0 });
             menu.Items.Add(new Forms.ToolStripSeparator());

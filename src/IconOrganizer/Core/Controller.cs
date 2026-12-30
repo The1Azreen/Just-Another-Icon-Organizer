@@ -24,11 +24,27 @@ public sealed record Platform(Func<DisplaySetup> ReadScreens, Func<DesktopSnapsh
     public Func<HashSet<string>> ReadRunningApps { get; init; } = () => [];
     public Func<string, bool> IsMissing { get; init; } = _ => false;
     public Action<string> Recycle { get; init; } = _ => { };
+    public Func<bool> AreIconsVisible { get; init; } = () => true;
+    public Action<bool> SetIconsVisible { get; init; } = _ => { };
+    /// <summary>The files in the desktop folder that could be moved.</summary>
+    public Func<List<FileFacts>> ReadDesktopFiles { get; init; } = () => [];
+    public Func<Shelf, string> FolderOf { get; init; } = _ => "";
+    /// <summary>Names of the networks this PC is on.</summary>
+    public Func<HashSet<string>> ReadNetworks { get; init; } = () => [];
+    public Func<bool> IsGamepadConnected { get; init; } = () => false;
+    public Func<bool> IsOnBattery { get; init; } = () => false;
 
     public static readonly Platform Windows = new(Displays.Read, DesktopView.Read, DesktopView.Move,
         () => Native.SHQueryUserNotificationState(out var state) == 0 && state is (2 or 3 or 4), () => DateTime.Now)
     {
         IsGameFullscreen = RunningApps.IsGameFullscreen,
+        AreIconsVisible = () => DesktopLayer.IconsVisible,
+        SetIconsVisible = DesktopLayer.SetIconsVisible,
+        ReadDesktopFiles = DesktopFiles.Read,
+        FolderOf = DesktopFiles.FolderOf,
+        ReadNetworks = Surroundings.Networks,
+        IsGamepadConnected = Surroundings.IsGamepadConnected,
+        IsOnBattery = Surroundings.IsOnBattery,
         SetSnapToGrid = DesktopView.SetSnapToGrid,
         ReadWallpaper = Wallpapers.Read,
         SetWallpaper = Wallpapers.Set,
@@ -44,6 +60,7 @@ public sealed record Platform(Func<DisplaySetup> ReadScreens, Func<DesktopSnapsh
 public sealed partial class Controller : IDisposable
 {
     const int MaxUndo = 10, MaxAutoUndo = 3;
+    const int Tolerance = 2;  // Explorer rounds positions on scaled screens
     readonly Store _store;
     readonly Platform _windows;
     readonly ShellThread _shell = new();
@@ -160,9 +177,11 @@ public sealed partial class Controller : IDisposable
     void Reclassify()
     {
         // When several of the user's own groups fit, the one higher up in the list wins.
-        var groups = Data.Groups.OrderBy(g => Data.Sort.Categories.FindIndex(c => c.Id == g.Id)).ToList();
+        var groups = Data.Groups.Where(g => !Data.IsHidden(g.Id)).OrderBy(g => Data.Sort.Categories.FindIndex(c => c.Id == g.Id)).ToList();
         Kinds = Desktop.Icons.Where(i => _inspected.ContainsKey(i.Key))
-            .ToDictionary(i => i.Key, i => Classifier.Classify(_inspected[i.Key].Info, Data.Overrides, groups), StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(i => i.Key, i => Shown(Classifier.Classify(_inspected[i.Key].Info, Data.Overrides, groups)), StringComparer.OrdinalIgnoreCase);
+
+        Classification Shown(Classification kind) => Data.IsHidden(kind.Category) ? new(Category.Other, $"{Data.GroupOf(kind.Category).Name} is hidden") : kind;
     }
 
     public void SetCategory(string key, string? category)
@@ -178,7 +197,7 @@ public sealed partial class Controller : IDisposable
     // ---- Planning (nothing moves yet) ----
 
     public Placement PlanSort() =>
-        SmartSorter.Plan(Desktop, Kinds.ToDictionary(k => k.Key, k => k.Value.Category, StringComparer.OrdinalIgnoreCase), Data.Sort, Setup, Weight, IsPinned);
+        SmartSorter.Plan(Desktop, Kinds.ToDictionary(k => k.Key, k => k.Value.Category, StringComparer.OrdinalIgnoreCase), Data.Sort, Setup, Weight, IsPinned, Covered);
 
     /// <summary>Heavier icons come first in their group.</summary>
     double Weight(DesktopIcon icon)
@@ -363,6 +382,7 @@ public sealed partial class Controller : IDisposable
         var layout = Data.Undo[^1];
         if (!await ApplyByHandAsync(() => PlanLayout(layout), "Put the icons back", keepUndo: false, wallpaper: layout.Wallpaper)) return;
         Data.Undo.Remove(layout);
+        MoveAreaBack(layout);
         DropUnusedWallpapers();
         Save();
         Changed?.Invoke();
@@ -422,9 +442,8 @@ public sealed partial class Controller : IDisposable
 
     Dictionary<string, Pt> Misplaced(Dictionary<string, Pt> targets)
     {
-        const int tolerance = 2;  // Explorer rounds positions on scaled screens
         return Desktop.Icons.Where(i => targets.TryGetValue(i.Key, out var t)
-                && (Math.Abs(t.X - i.Pos.X) > tolerance || Math.Abs(t.Y - i.Pos.Y) > tolerance))
+                && (Math.Abs(t.X - i.Pos.X) > Tolerance || Math.Abs(t.Y - i.Pos.Y) > Tolerance))
             .ToDictionary(i => i.Key, i => targets[i.Key], StringComparer.OrdinalIgnoreCase);
     }
 
@@ -483,8 +502,16 @@ public sealed partial class Controller : IDisposable
         if (now < _checkTriggersAt) return;
         _checkTriggersAt = now.AddSeconds(2);
         var apps = Data.Triggers.Any(t => t.Kind == TriggerKind.AppStarts) ? await Task.Run(_windows.ReadRunningApps) : [];
-        var fullscreen = Data.Triggers.Any(t => t.Kind == TriggerKind.GameFullscreen) && _windows.IsGameFullscreen();
-        foreach (var (trigger, ended) in _automation.Check(Data.Triggers, apps.Contains, now, fullscreen))
+        bool Any(TriggerKind kind) => Data.Triggers.Any(t => t.Kind == kind);
+        var fullscreen = Any(TriggerKind.GameFullscreen) && _windows.IsGameFullscreen();
+        var gamepad = Any(TriggerKind.Gamepad) && _windows.IsGamepadConnected();
+        var battery = Any(TriggerKind.Battery) && _windows.IsOnBattery();
+        var networks = Any(TriggerKind.Network) ? await Task.Run(_windows.ReadNetworks) : [];
+        bool IsOn(Trigger t) => t.Kind switch
+        {
+            TriggerKind.GameFullscreen => fullscreen, TriggerKind.Gamepad => gamepad, TriggerKind.Battery => battery, _ => networks.Contains(t.App, StringComparer.OrdinalIgnoreCase),
+        };
+        foreach (var (trigger, ended) in _automation.Check(Data.Triggers, apps.Contains, now, IsOn))
         {
             if (ended) await PutBackAsync(trigger);
             else await StartAsync(trigger);
@@ -495,7 +522,11 @@ public sealed partial class Controller : IDisposable
     {
         var preset = Data.PresetById(trigger.PresetId);
         if (trigger.PresetId is not null && preset is null) return;
-        var why = trigger.Kind == TriggerKind.Time ? $"it's {trigger.Time:HH:mm}" : trigger.Kind == TriggerKind.GameFullscreen ? "a game went fullscreen" : $"{trigger.App} started";
+        var why = trigger.Kind switch
+        {
+            TriggerKind.Time => $"it's {trigger.Time:HH:mm}", TriggerKind.GameFullscreen => "a game went fullscreen", TriggerKind.Network => $"you're on {trigger.App}",
+            TriggerKind.Gamepad => "a controller is connected", TriggerKind.Battery => "it runs on battery", _ => $"{trigger.App} started",
+        };
         var wallpaper = preset?.Layout.Wallpaper;
         var before = Layout.From(await PeekAsync(), Setup, _windows.Now()) with { Wallpaper = wallpaper is null ? null : await CurrentWallpaperAsync() };
         var done = preset is null ? $"Sorted your desktop because {why}" : $"Applied \"{preset.Name}\" because {why}";
@@ -511,7 +542,11 @@ public sealed partial class Controller : IDisposable
         _toPutBack.RemoveAt(at);
         // Another app has switched the layout since. When that one closes, go back to before both.
         if (at < _toPutBack.Count) _toPutBack[at] = _toPutBack[at] with { Before = before with { Wallpaper = before.Wallpaper ?? _toPutBack[at].Before.Wallpaper } };
-        else if (trigger.PutBack) await ApplyByHandAsync(() => PlanLayout(before), $"Put the icons back because {(trigger.Kind == TriggerKind.GameFullscreen ? "the game" : trigger.App)} {(trigger.Kind == TriggerKind.GameFullscreen ? "is over" : "closed")}", wallpaper: before.Wallpaper, auto: true);
+        else if (trigger.PutBack) await ApplyByHandAsync(() => PlanLayout(before), $"Put the icons back because {trigger.Kind switch
+        {
+            TriggerKind.GameFullscreen => "the game is over", TriggerKind.Network => $"you left {trigger.App}", TriggerKind.Gamepad => "the controller is gone",
+            TriggerKind.Battery => "it's plugged in again", _ => $"{trigger.App} closed",
+        }}", wallpaper: before.Wallpaper, auto: true);
     }
 
     async Task RecordAsync(DisplaySetup setup)
@@ -597,7 +632,7 @@ public sealed partial class Controller : IDisposable
         {
             if (!kinds.TryGetValue(icon.Key, out var kind) || kind.Category == Category.Other) continue;
             if (Data.Sort.Categories.Any(c => c.Id == kind.Category && c.Skip)) continue;
-            if (NewIconPlacer.FindSpot(icon.Key, kind.Category, plan, k => kinds.GetValueOrDefault(k)?.Category, Data.Sort, setup) is not { } spot) continue;
+            if (NewIconPlacer.FindSpot(icon.Key, kind.Category, plan, k => kinds.GetValueOrDefault(k)?.Category, Data.Sort, setup, Covered) is not { } spot) continue;
             targets[icon.Key] = spot;
             groups.Add(kind.Category);
             plan = plan with { Icons = plan.Icons.Select(i => i.Key == icon.Key ? i with { Pos = spot } : i).ToList() };
@@ -753,6 +788,7 @@ public sealed partial class Controller : IDisposable
     public void Dispose()
     {
         Unpark();
+        ShowHiddenIcons();
         _shell.Dispose();
     }
 }

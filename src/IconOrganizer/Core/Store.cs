@@ -24,6 +24,8 @@ public sealed class BoxStyle
     /// <summary>Empty for the group's own colour, "accent" for the theme's, or a colour such as "#FFFFFF".</summary>
     public string Color { get; set; } = "";
     public BoxLabel Label { get; set; }
+    /// <summary>Resting the mouse on the label of a rolled up group opens it for as long as the mouse stays there.</summary>
+    public bool OpenOnHover { get; set; }
     /// <summary>Groups that get no box.</summary>
     public List<string> Hidden { get; set; } = [];
 }
@@ -35,6 +37,8 @@ public sealed class RolledUp
     public string SetupKey { get; set; } = "";
     /// <summary>The icons really are off the screens now. They are put back while the app isn't running.</summary>
     public bool Parked { get; set; }
+    /// <summary>Those that are only away because the page on the desktop doesn't show them.</summary>
+    public HashSet<string> Paged { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Whether "Align icons to grid" was on. Explorer pulls icons back onto the screen when it is.</summary>
     public bool SnapToGrid { get; set; } = true;
 }
@@ -56,10 +60,24 @@ public sealed class AppData
     public Dictionary<string, string> Overrides { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Groups the user made.</summary>
     public List<CustomGroup> Groups { get; set; } = [];
+    /// <summary>New names and colours for the groups the app comes with, by id.</summary>
+    public Dictionary<string, GroupLook> GroupLooks { get; set; } = [];
+    public List<IconPage> Pages { get; set; } = [];
+    /// <summary>The page that is on the desktop; null shows every icon.</summary>
+    public string? Page { get; set; }
+    public List<FolderBox> Folders { get; set; } = [];
+    /// <summary>Double-clicking an empty spot of the desktop hides all icons.</summary>
+    public bool DoubleClickHides { get; set; }
+    /// <summary>This app hid the icons, so it must show them again when it closes.</summary>
+    public bool IconsHidden { get; set; }
+    /// <summary>List files on the desktop that weren't changed for this many days.</summary>
+    public int LooseDays { get; set; } = 30;
+    /// <summary>Files that were moved off the desktop, newest last.</summary>
+    public List<FileMove> Moved { get; set; } = [];
     /// <summary>Icons that sorting and presets leave where they are, by key.</summary>
     public HashSet<string> Pinned { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<Trigger> Triggers { get; set; } = [];
-    /// <summary>Keyboard shortcuts by action: "sort", "undo", "open" or "preset:" and the preset's id.</summary>
+    /// <summary>Keyboard shortcuts by action, see <see cref="Controller.Actions"/>.</summary>
     public Dictionary<string, string> Hotkeys { get; set; } = [];
     /// <summary>Draw a labelled box around each group on the desktop itself.</summary>
     public bool ShowBoxes { get; set; }
@@ -80,8 +98,12 @@ public sealed class AppData
     public List<Layout> Undo { get; set; } = [];
 
     /// <summary>The user's own groups first, then those the app comes with.</summary>
-    [JsonIgnore] public IReadOnlyList<Category> AllGroups => [.. Groups.Select(g => new Category(g.Id, g.Name, g.Color)), .. Category.BuiltIn];
-    public Category GroupOf(string? id) => AllGroups.FirstOrDefault(c => c.Id == id) ?? Category.BuiltIn[^1];
+    [JsonIgnore] public IReadOnlyList<Category> AllGroups => [.. Groups.Select(g => new Category(g.Id, g.Name, g.Color)),
+        .. Category.BuiltIn.Select(c => GroupLooks.TryGetValue(c.Id, out var look) ? c with { Name = look.Name ?? c.Name, Color = look.Color ?? c.Color } : c)];
+    /// <summary>The groups an icon can be in.</summary>
+    [JsonIgnore] public IReadOnlyList<Category> VisibleGroups => AllGroups.Where(g => !IsHidden(g.Id)).ToList();
+    public bool IsHidden(string group) => Sort.Categories.Any(c => c.Id == group && c.Hidden);
+    public Category GroupOf(string? id) => AllGroups.FirstOrDefault(c => c.Id == id) ?? AllGroups[^1];
 
     public Preset? PresetById(string? id) => Presets.FirstOrDefault(p => p.Id == id);
     public SetupProfile? SetupByKey(string key) => Setups.FirstOrDefault(s => s.Key == key);
@@ -113,6 +135,7 @@ public sealed class Store(string folder)
         data ??= Read(Backup) ?? new AppData();
         data.Overrides = new Dictionary<string, string>(data.Overrides, StringComparer.OrdinalIgnoreCase);
         data.Rolled.Home = new Dictionary<string, Pt>(data.Rolled.Home, StringComparer.OrdinalIgnoreCase);
+        data.Rolled.Paged = new HashSet<string>(data.Rolled.Paged, StringComparer.OrdinalIgnoreCase);
         data.Pinned = new HashSet<string>(data.Pinned, StringComparer.OrdinalIgnoreCase);
         data.Sort.Normalize(data.AllGroups);
         return data;

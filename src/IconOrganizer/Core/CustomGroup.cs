@@ -53,4 +53,6 @@ public sealed class CustomGroup
     public string Name { get; set; } = "";
     public string Color { get; set; } = "#7CF5B0";
     public List<GroupRule> Rules { get; set; } = [];
+    /// <summary>Where tidying up moves loose files of this group; empty for where that kind of file usually goes.</summary>
+    public string MoveTo { get; set; } = "";
 }

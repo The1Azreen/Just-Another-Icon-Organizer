@@ -87,6 +87,14 @@ public sealed class Board
     public void Reserve(Grid g, Cell c) => _reserved.Add((g.Screen.Id, c));
     public bool Take(Grid g, Cell c) => _taken.Add((g.Screen.Id, c));
 
+    /// <summary>Takes every cell that a part of the desktop covers.</summary>
+    public void Block(Box part)
+    {
+        foreach (var g in Grids)
+            foreach (var c in g.Cells())
+                if (g.CellBox(c) is var b && b.X < part.Right && part.X < b.Right && b.Y < part.Bottom && part.Y < b.Bottom) Take(g, c);
+    }
+
     /// <summary>Takes the cell under a position; false if another icon is already there.</summary>
     public bool TakeAt(Pt p)
     {

@@ -9,13 +9,13 @@ namespace IconOrganizer.UI;
 
 sealed record PresetRow(Preset Preset, string Name, string Detail, string When);
 
-sealed record Place(string Name, string? ScreenId, bool Skip, bool OwnArea = false);
+sealed record Place(string Name, string? ScreenId, bool Skip, bool OwnArea = false, bool Hide = false);
 
 sealed class GroupRow(CategoryPref pref, Category category, int count, List<Place> places, Action<GroupRow> changed)
 {
     readonly List<Place> _places = pref.Area is null ? places : [new("Own area", null, false, true), .. places];
-    Place _place = pref.Area is not null && !pref.Skip ? new("Own area", null, false, true)
-        : places.FirstOrDefault(p => p.Skip == pref.Skip && (pref.Skip || p.ScreenId == pref.ScreenId)) ?? places[0];
+    Place _place = pref.Hidden && places.FirstOrDefault(p => p.Hide) is { } hidden ? hidden : pref.Area is not null && !pref.Skip ? new("Own area", null, false, true)
+        : places.FirstOrDefault(p => !p.Hide && p.Skip == pref.Skip && (pref.Skip || p.ScreenId == pref.ScreenId)) ?? places[0];
     public CategoryPref Pref => pref;
     public string Name => category.Name;
     public Brush Color { get; } = DesktopMap.Frozen(category.Color);
@@ -29,7 +29,7 @@ sealed class GroupRow(CategoryPref pref, Category category, int count, List<Plac
             if (value is null || value == _place) return;
             _place = value;
             if (!value.OwnArea) (pref.ScreenId, pref.Area) = (value.ScreenId, null);
-            pref.Skip = value.Skip;
+            (pref.Skip, pref.Hidden) = (value.Skip, value.Hide);
             changed(this);
         }
     }
@@ -142,11 +142,13 @@ sealed class TriggerRow(Trigger trigger, List<AppChoice> apps, List<ActionChoice
 {
     static Visibility If(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
     public Trigger Trigger => trigger;
-    public Visibility AppVisible => If(trigger.Kind == TriggerKind.AppStarts);
+    public Visibility AppVisible => If(trigger.Kind is TriggerKind.AppStarts or TriggerKind.Network);
+    public int WhenSpan => trigger.Kind is TriggerKind.AppStarts or TriggerKind.Network or TriggerKind.Time ? 1 : 2;
     public Visibility PutBackVisible => If(trigger.Kind != TriggerKind.Time);
     public string PutBackText => trigger.Kind == TriggerKind.AppStarts ? "Put the icons back when it closes" : "Put the icons back afterwards";
     public Visibility TimeVisible => If(trigger.Kind == TriggerKind.Time);
-    public string When => trigger.Kind switch { TriggerKind.Time => "At this time", TriggerKind.AppStarts => "When this opens", _ => "When a game goes fullscreen" };
+    public string When => trigger.Kind switch { TriggerKind.Time => "At this time", TriggerKind.AppStarts => "When this opens", TriggerKind.Network => "On this network",
+        TriggerKind.Gamepad => "When a game controller is connected", TriggerKind.Battery => "When this PC runs on battery", _ => "When a game goes fullscreen" };
     public List<AppChoice> Apps => apps;
     public List<ActionChoice> Actions => actions;
 

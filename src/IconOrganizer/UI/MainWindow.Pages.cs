@@ -14,7 +14,7 @@ namespace IconOrganizer.UI;
 /// <summary>Automatic switching, cleaning up, keyboard shortcuts, themes and preset files.</summary>
 public partial class MainWindow
 {
-    List<AppChoice> _apps = [];
+    List<AppChoice> _apps = [], _networks = [];
     DispatcherTimer? _recycleReset;
 
     // ---- Automatic ----
@@ -22,9 +22,13 @@ public partial class MainWindow
     void FillTriggers()
     {
         List<ActionChoice> actions = [new("Smart Sort", null), .. Data.Presets.Select(p => new ActionChoice($"Apply \"{p.Name}\"", p.Id))];
-        TriggerList.ItemsSource = Data.Triggers.Select(t => new TriggerRow(t, AppsWith(t.App), actions, _controller.Save, Browse)).ToList();
+        TriggerList.ItemsSource = Data.Triggers.Select(t => new TriggerRow(t, t.Kind == TriggerKind.Network ? NetworksWith(t.App) : AppsWith(t.App), actions, _controller.Save, Browse)).ToList();
         NoTriggers.Visibility = Data.Triggers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    /// <summary>Networks this PC is on now, or that are in use already. Others can be added while connected to them.</summary>
+    List<AppChoice> NetworksWith(string network) =>
+        _networks.Concat(Data.Triggers.Where(t => t.Kind == TriggerKind.Network && t.App.Length > 0).Select(t => new AppChoice(t.App, t.App))).DistinctBy(n => n.App, StringComparer.OrdinalIgnoreCase).ToList();
 
     List<AppChoice> AppsWith(string app)
     {
@@ -45,6 +49,7 @@ public partial class MainWindow
                 if (app is not ("explorer" or "ApplicationFrameHost" or "TextInputHost" or "SystemSettings" or "JustAnotherIconOrganizer")) known.TryAdd(app, app);
         }
         catch (Exception e) { Trace.WriteLine($"Can't list programs: {e.Message}"); }
+        _networks = (await Task.Run(Surroundings.Networks)).Select(n => new AppChoice(n, n)).ToList();
         _apps = known.Select(k => new AppChoice(k.Value.Equals(k.Key, StringComparison.OrdinalIgnoreCase) ? k.Value : $"{k.Value} ({k.Key})", k.Key))
             .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         if (!TriggerList.IsKeyboardFocusWithin) FillTriggers();
@@ -75,6 +80,15 @@ public partial class MainWindow
     void AddTime_Click(object s, RoutedEventArgs e) => AddTrigger(new Trigger { Kind = TriggerKind.Time, Time = new(9, 0), PresetId = Data.Presets.LastOrDefault()?.Id });
 
     void AddGame_Click(object s, RoutedEventArgs e) => AddTrigger(new Trigger { Kind = TriggerKind.GameFullscreen, PresetId = Data.Presets.LastOrDefault()?.Id, PutBack = true });
+
+    void AddNetwork_Click(object s, RoutedEventArgs e)
+    {
+        if (_networks.Count == 0) { Say("Connect to the network first, then add it here", false); return; }
+        AddTrigger(new Trigger { Kind = TriggerKind.Network, App = _networks[0].App, PresetId = Data.Presets.LastOrDefault()?.Id, PutBack = true });
+    }
+
+    void AddGamepad_Click(object s, RoutedEventArgs e) => AddTrigger(new Trigger { Kind = TriggerKind.Gamepad, PresetId = Data.Presets.LastOrDefault()?.Id, PutBack = true });
+    void AddBattery_Click(object s, RoutedEventArgs e) => AddTrigger(new Trigger { Kind = TriggerKind.Battery, PresetId = Data.Presets.LastOrDefault()?.Id, PutBack = true });
 
     void AddTrigger(Trigger trigger)
     {
@@ -175,8 +189,7 @@ public partial class MainWindow
 
     void FillHotkeys()
     {
-        IEnumerable<(string Action, string Name)> actions = [("sort", "Sort desktop"), ("undo", "Undo"), ("open", "Open this window"), ("launch", "Quick launcher"),
-            .. Data.Presets.Select(p => ("preset:" + p.Id, $"Apply \"{p.Name}\""))];
+        IEnumerable<(string Action, string Name)> actions = [("open", "Open this window"), ("launch", "Quick launcher"), .. _controller.Actions];
         HotkeyList.ItemsSource = actions.Select(a => new HotkeyRow(a.Action, a.Name, Data.Hotkeys.GetValueOrDefault(a.Action, "none"))).ToList();
     }
 
@@ -186,13 +199,11 @@ public partial class MainWindow
         if (refused.Count > 0) Say($"Another program already uses {string.Join(" and ", refused)}", true);
     }
 
-    async Task RunHotkey(string action)
+    public async Task RunHotkey(string action)
     {
         if (action == "open") Open();
         else if (action == "launch") LaunchRequested?.Invoke();
-        else if (action == "sort") await Busy(_controller.ApplySortAsync);
-        else if (action == "undo") await Busy(_controller.UndoAsync);
-        else if (Data.Presets.FirstOrDefault(p => "preset:" + p.Id == action) is { } preset) await Busy(() => _controller.ApplyPresetAsync(preset));
+        else await Busy(() => _controller.DoAsync(action));
     }
 
     // While a box waits for keys, the shortcuts themselves must reach it.
@@ -332,8 +343,9 @@ public partial class MainWindow
         BoxPickItem.Content = BoxColorBox.SelectedItem == BoxPickItem ? $"Your own: {Data.Boxes.Color}" : "Pick a colour...";
         BoxFillBox.SelectedItem = Pick(BoxFillBox, Data.Boxes.Fill.ToString(System.Globalization.CultureInfo.InvariantCulture));
         BoxLabelBox.SelectedIndex = (int)Data.Boxes.Label;
+        HoverBox.IsChecked = Data.Boxes.OpenOnHover;
         if (!BoxGroups.IsKeyboardFocusWithin)
-            BoxGroups.ItemsSource = Data.AllGroups.Where(c => c.Id != Category.Other).Select(c => new BoxRow(c, Data.Boxes, BoxesChanged)).ToList();
+            BoxGroups.ItemsSource = Data.VisibleGroups.Where(c => c.Id != Category.Other).Select(c => new BoxRow(c, Data.Boxes, BoxesChanged)).ToList();
     }
 
     void Box_Changed(object s, RoutedEventArgs e)
@@ -341,6 +353,7 @@ public partial class MainWindow
         if (_filling) return;
         Data.ShowBoxes = BoxesBox.IsChecked == true;
         Data.Boxes.Fill = double.Parse((string)((ComboBoxItem)BoxFillBox.SelectedItem).Tag, System.Globalization.CultureInfo.InvariantCulture);
+        Data.Boxes.OpenOnHover = HoverBox.IsChecked == true;
         Data.Boxes.Label = (BoxLabel)BoxLabelBox.SelectedIndex;
         var color = (string)((ComboBoxItem)BoxColorBox.SelectedItem).Tag;
         if (color != "pick") Data.Boxes.Color = color;
@@ -374,7 +387,7 @@ public partial class MainWindow
             var selected = (box.SelectedItem as PartChoice)?.Part;
             List<PartChoice> choices = [new(everything, null)];
             if (screens.ToList() is { Count: > 1 } several) choices.AddRange(several.Select(s => new PartChoice($"Only {s.Name}", new Part(null, s.Id))));
-            choices.AddRange(Data.AllGroups.Where(c => c.Id != Category.Other).Select(c => new PartChoice($"Only {c.Name}", new Part(c.Id, null))));
+            choices.AddRange(Data.VisibleGroups.Where(c => c.Id != Category.Other).Select(c => new PartChoice($"Only {c.Name}", new Part(c.Id, null))));
             box.ItemsSource = choices;
             box.SelectedItem = choices.FirstOrDefault(c => c.Part == selected) ?? choices[0];
         }

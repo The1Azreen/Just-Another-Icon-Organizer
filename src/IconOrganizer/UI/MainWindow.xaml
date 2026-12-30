@@ -80,7 +80,7 @@
               <RadioButton x:Name="NavScreens" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Screens</RadioButton>
               <RadioButton x:Name="NavAuto" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Automatic</RadioButton>
               <RadioButton x:Name="NavClean" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Clean up</RadioButton>
-              <RadioButton x:Name="NavBoxes" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Boxes</RadioButton>
+              <RadioButton x:Name="NavBoxes" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Desktop</RadioButton>
               <RadioButton x:Name="NavSettings" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Settings</RadioButton>
             </StackPanel>
           </HeaderedContentControl>
@@ -197,9 +197,10 @@
             <HeaderedContentControl Grid.Column="2" x:Name="IconsPanel">
               <DockPanel>
               <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                <Button DockPanel.Dock="Right" x:Name="ClearAreaButton" Margin="8,0,0,0" Click="ClearArea_Click" ToolTip="Take the area away from this group">Clear area</Button>
-                <Button DockPanel.Dock="Right" x:Name="EditGroupButton" Margin="8,0,0,0" Click="EditGroup_Click" ToolTip="Name, colour and rules of this group">Edit</Button>
-                <Button x:Name="AreaButton" Click="Area_Click" ToolTip="Give this group a part of a screen of its own">Draw area</Button>
+                <Button DockPanel.Dock="Right" x:Name="ClearAreaButton" Padding="7,4" Margin="6,0,0,0" Click="ClearArea_Click" ToolTip="Take the area away from this group">Clear area</Button>
+                <Button DockPanel.Dock="Right" x:Name="EditGroupButton" Padding="7,4" Margin="6,0,0,0" Click="EditGroup_Click" ToolTip="Name, colour and rules of this group">Edit</Button>
+                <Button DockPanel.Dock="Right" x:Name="PinGroupButton" Margin="6,0,0,0" Padding="7,4" Click="PinGroup_Click" AutomationProperties.Name="Pin the whole group"><Path Data="M1,0 H5 V2 H4 V4 H6 V6 H4 V10 H2 V6 H0 V4 H2 V2 H1 Z" Fill="{DynamicResource ButtonText}"/></Button>
+                <Button x:Name="AreaButton" Padding="6,4" Click="Area_Click" ToolTip="Give this group a part of a screen of its own">Draw area</Button>
               </DockPanel>
               <Grid>
                 <TextBlock x:Name="NoIcons" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center">Nothing in this group.</TextBlock>
@@ -230,14 +231,14 @@
               <Button Padding="3" Click="GroupColor_Click" ToolTip="Pick a colour" AutomationProperties.Name="Colour of the group"><Rectangle x:Name="GroupColor" Width="34" Height="22"/></Button>
               <TextBox x:Name="GroupNameBox" Margin="8,0,0,0" MaxLength="40" TextChanged="GroupName_Changed" AutomationProperties.Name="Name of the group"/>
             </DockPanel>
-            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">An icon belongs here when any of these rules fits. Your own groups come before the app's, and the one highest in the Smart Sort list wins. Icons you put in a group by hand stay there.</TextBlock>
+            <TextBlock DockPanel.Dock="Top" x:Name="GroupHint" Style="{StaticResource Hint}" Margin="0,0,0,10">An icon belongs here when any of these rules fits. Your own groups come before the app's, and the one highest in the Smart Sort list wins. Icons you put in a group by hand stay there.</TextBlock>
             <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="False">
               <Button x:Name="GroupDoneButton" Style="{StaticResource Main}" MinWidth="110" Click="GroupDone_Click">Done</Button>
               <Button x:Name="DeleteGroupButton" DockPanel.Dock="Right" MinWidth="130" Click="DeleteGroup_Click">Delete group</Button>
             </DockPanel>
             <Grid>
               <Grid.RowDefinitions><RowDefinition Height="Auto" MaxHeight="330"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-              <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+              <ScrollViewer x:Name="RulePanel" VerticalScrollBarVisibility="Auto" Focusable="False">
                 <ItemsControl x:Name="RuleList" Focusable="False">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -258,6 +259,11 @@
               </ScrollViewer>
               <StackPanel Grid.Row="1">
                 <Button x:Name="AddRuleButton" HorizontalAlignment="Left" Click="AddRule_Click">Add a rule</Button>
+                <DockPanel x:Name="MoveToPanel" Margin="0,14,6,0">
+                  <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center">Tidy its loose files into</TextBlock>
+                  <Button DockPanel.Dock="Right" Margin="8,0,0,0" Click="MoveTo_Click">Choose...</Button>
+                  <TextBox x:Name="MoveToBox" Margin="10,0,0,0" MaxLength="250" LostKeyboardFocus="MoveTo_Changed" KeyDown="EnterCommits" ToolTip="Used by Clean up. Empty for the usual folder of each kind of file." AutomationProperties.Name="Folder for loose files"/>
+                </DockPanel>
                 <TextBlock x:Name="GroupIconCount" Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,16,0,6"/>
               </StackPanel>
               <ListBox Grid.Row="2" x:Name="GroupIcons" Focusable="False">
@@ -307,12 +313,15 @@
 
         <HeaderedContentControl Grid.Column="2" x:Name="AutoPage" Header="Automatic" Visibility="Collapsed" Padding="12">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">Switch the layout by itself when a program opens, at a certain time or while you play. This works while the app is running, also next to the clock.</TextBlock>
-            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
-              <Button x:Name="AddAppButton" Style="{StaticResource Main}" Click="AddApp_Click">Add a program</Button>
-              <Button x:Name="AddTimeButton" Style="{StaticResource Main}" Margin="8,0,0,0" Click="AddTime_Click">Add a time</Button>
-              <Button x:Name="AddGameButton" Style="{StaticResource Main}" Margin="8,0,0,0" Click="AddGame_Click">Add fullscreen games</Button>
-            </StackPanel>
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">Switch the layout by itself: when a program opens, at a certain time, while you play, or when you get to another place. This works while the app is running, also next to the clock.</TextBlock>
+            <WrapPanel DockPanel.Dock="Bottom" Margin="0,2,0,0">
+              <Button x:Name="AddAppButton" Style="{StaticResource Main}" Margin="0,6,8,0" Click="AddApp_Click">Add a program</Button>
+              <Button x:Name="AddTimeButton" Style="{StaticResource Main}" Margin="0,6,8,0" Click="AddTime_Click">Add a time</Button>
+              <Button x:Name="AddGameButton" Style="{StaticResource Main}" Margin="0,6,8,0" Click="AddGame_Click">Add fullscreen games</Button>
+              <Button x:Name="AddNetworkButton" Style="{StaticResource Main}" Margin="0,6,8,0" Click="AddNetwork_Click" ToolTip="When this PC is on a certain network, such as the Wi-Fi at work">Add a network</Button>
+              <Button x:Name="AddGamepadButton" Style="{StaticResource Main}" Margin="0,6,8,0" Click="AddGamepad_Click">Add a controller</Button>
+              <Button x:Name="AddBatteryButton" Style="{StaticResource Main}" Margin="0,6,8,0" Click="AddBattery_Click">Add battery power</Button>
+            </WrapPanel>
             <Grid>
               <TextBlock x:Name="NoTriggers" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center">Nothing here yet. For example: apply "Streaming" when OBS opens, or "Work" every day at 09:00.</TextBlock>
               <ListBox x:Name="TriggerList" Focusable="False">
@@ -321,7 +330,7 @@
                     <StackPanel Margin="2,4">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding When}" VerticalAlignment="Center" Grid.ColumnSpan="2"/>
+                        <TextBlock Text="{Binding When}" VerticalAlignment="Center" Grid.ColumnSpan="{Binding WhenSpan}"/>
                         <ComboBox Grid.Column="1" ItemsSource="{Binding Apps}" DisplayMemberPath="Name" SelectedItem="{Binding App, Mode=TwoWay}" Visibility="{Binding AppVisible}" AutomationProperties.Name="Program"/>
                         <DockPanel Grid.Column="1" Visibility="{Binding TimeVisible}">
                           <TextBox Width="80" MaxLength="8" Text="{Binding Time, UpdateSourceTrigger=LostFocus}" KeyDown="Time_KeyDown" AutomationProperties.Name="Time"/>
@@ -345,6 +354,12 @@
 
         <HeaderedContentControl Grid.Column="2" x:Name="CleanPage" Header="Clean up" Visibility="Collapsed" Padding="12">
           <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+              <RadioButton x:Name="TabShortcuts" Style="{StaticResource Tab}" GroupName="Clean" IsChecked="True" Checked="CleanTab_Checked">Shortcuts</RadioButton>
+              <RadioButton x:Name="TabLoose" Style="{StaticResource Tab}" GroupName="Clean" Checked="CleanTab_Checked">Loose files</RadioButton>
+            </StackPanel>
+            <Grid>
+            <DockPanel x:Name="ShortcutsTab">
             <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">Shortcuts that lead nowhere, that do the same as another one, or that you no longer open as far as Windows knows. Only shortcuts are listed, never your files or programs. Tick what should go; you can get it back from the Recycle Bin.</TextBlock>
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
               <Button x:Name="RecycleButton" Style="{StaticResource Main}" MinWidth="210" Click="Recycle_Click">Move to Recycle Bin</Button>
@@ -373,14 +388,54 @@
               </ListBox>
             </Grid>
           </DockPanel>
+            <DockPanel x:Name="LooseTab" Visibility="Collapsed">
+              <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">Files that have been lying on your desktop for a while, and where they could go. Shortcuts, programs, folders and pinned icons are never listed. Nothing is replaced or deleted, and you can put the files back.</TextBlock>
+              <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <Button x:Name="MoveFilesButton" Style="{StaticResource Main}" MinWidth="170" Click="MoveFiles_Click">Move files</Button>
+                <Button x:Name="MoveBackButton" Margin="8,0,0,0" Click="MoveBack_Click" ToolTip="Put the files that were moved last back on the desktop">Put back</Button>
+                <Button x:Name="TickAllButton" Margin="8,0,0,0" MinWidth="98" Click="TickAll_Click">Tick all</Button>
+                <TextBlock VerticalAlignment="Center" Margin="20,0,8,0">Not changed for</TextBlock>
+                <ComboBox x:Name="LooseBox" Width="120" SelectionChanged="LooseDays_Changed" AutomationProperties.Name="List files that were not changed for">
+                  <ComboBoxItem Tag="0">any time</ComboBoxItem><ComboBoxItem Tag="7">a week</ComboBoxItem><ComboBoxItem Tag="30">a month</ComboBoxItem><ComboBoxItem Tag="90">3 months</ComboBoxItem>
+                </ComboBox>
+              </WrapPanel>
+              <Grid>
+                <TextBlock x:Name="NoLoose" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <ListBox x:Name="LooseList" Focusable="False">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <DockPanel>
+                        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Click="ShowLooseFile_Click" ToolTip="Show the file in Explorer">Show</Button>
+                        <CheckBox IsChecked="{Binding Move}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"/>
+                        <Image Source="{Binding Image}" Width="28" Height="28" Margin="4,0,10,0"/>
+                        <StackPanel>
+                          <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Strong}" TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Text="{Binding Reason}" FontSize="15" Foreground="{DynamicResource Teal}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Reason}"/>
+                        </StackPanel>
+                      </DockPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </Grid>
+            </DockPanel>
+            </Grid>
+          </DockPanel>
         </HeaderedContentControl>
 
-        <HeaderedContentControl Grid.Column="2" x:Name="BoxesPage" Header="Boxes on the desktop" Visibility="Collapsed" Padding="16,12,6,12">
-          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <HeaderedContentControl Grid.Column="2" x:Name="BoxesPage" Header="On the desktop" Visibility="Collapsed" Padding="16,12,6,12">
+          <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,14">
+            <RadioButton x:Name="TabBoxes" Style="{StaticResource Tab}" GroupName="Desk" IsChecked="True" Checked="DesktopTab_Checked">Group boxes</RadioButton>
+            <RadioButton x:Name="TabPages" Style="{StaticResource Tab}" GroupName="Desk" Checked="DesktopTab_Checked">Pages</RadioButton>
+            <RadioButton x:Name="TabFolders" Style="{StaticResource Tab}" GroupName="Desk" Checked="DesktopTab_Checked">Folder boxes</RadioButton>
+          </StackPanel>
+          <Grid>
+          <ScrollViewer x:Name="BoxesTab" VerticalScrollBarVisibility="Auto" Focusable="False">
           <StackPanel Margin="0,0,12,0">
             <CheckBox x:Name="BoxesBox" Click="Box_Changed">Draw boxes around the groups on my desktop</CheckBox>
-            <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">Click a box's label on the desktop to roll the group up, and again to bring its icons back. You can click and drag icons as usual. Boxes look best after a sort.</TextBlock>
+            <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">Click a box's label on the desktop to roll the group up, and again to bring its icons back. Drag the label to move the whole group; other icons make room. You can click and drag icons as usual. Boxes look best after a sort.</TextBlock>
             <StackPanel x:Name="BoxOptions">
+            <CheckBox x:Name="HoverBox" Margin="0,16,0,0" Click="Box_Changed">Open a rolled up group while the mouse rests on it</CheckBox>
             <Grid Margin="0,20,0,0">
               <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition Width="300"/></Grid.ColumnDefinitions>
               <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
@@ -415,6 +470,76 @@
             </StackPanel>
           </StackPanel>
           </ScrollViewer>
+          <ScrollViewer x:Name="PagesTab" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel Margin="0,0,12,0">
+            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,12">A page shows only some of your groups, such as Work or Games. The other icons wait until you show their page or all icons, and then they are back in their places. Pinned icons are on every page. Give pages a keyboard shortcut in Settings.</TextBlock>
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="AddPageButton" Style="{StaticResource Main}" Click="AddPage_Click">Add a page</Button>
+              <Button x:Name="AllIconsButton" Margin="8,0,0,0" Click="AllIcons_Click">Show all icons</Button>
+            </StackPanel>
+            <TextBlock x:Name="NoPages" Style="{StaticResource Hint}" Margin="0,16,0,0">No pages yet. Add one, name it and tick its groups.</TextBlock>
+            <ItemsControl x:Name="PageList" Focusable="False" Margin="0,14,0,0">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource PanelHover}" BorderThickness="2" Padding="10,8,10,4" Margin="0,0,0,8">
+                    <StackPanel>
+                      <DockPanel Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Click="RemovePage_Click">Remove</Button>
+                        <Button DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="80" IsEnabled="{Binding CanShow}" Click="ShowPage_Click">Show</Button>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Foreground="{DynamicResource Teal}" FontSize="15" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                        <TextBox Text="{Binding Name, UpdateSourceTrigger=LostFocus}" MaxLength="40" KeyDown="EnterCommits" AutomationProperties.Name="Name of the page"/>
+                      </DockPanel>
+                      <ItemsControl ItemsSource="{Binding Groups}" Focusable="False">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <CheckBox IsChecked="{Binding Show}" Margin="0,0,8,6">
+                              <DockPanel>
+                                <Rectangle Width="12" Height="12" Fill="{Binding Color}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Name}" FontSize="16" TextTrimming="CharacterEllipsis"/>
+                              </DockPanel>
+                            </CheckBox>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,14,0,8">No icons at all</TextBlock>
+            <CheckBox x:Name="HideBox" Click="Hide_Changed">Double-click an empty spot of the desktop to hide every icon, or show them again</CheckBox>
+            <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,10">Boxes hide along with the icons. Closing this app always shows them again.</TextBlock>
+            <Button x:Name="HideNowButton" HorizontalAlignment="Left" Click="HideNow_Click">Hide icons now</Button>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,14,0,0">While a page is shown, Explorer's "Align icons to grid" is off, because it would pull the other icons back. Changing the screens shows all icons.</TextBlock>
+          </StackPanel>
+          </ScrollViewer>
+          <ScrollViewer x:Name="FoldersTab" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel Margin="0,0,12,0">
+            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,12">Shows what is in a folder right on your desktop. Double-click opens a file, and you can drag files in and out. Drag a box by its title, resize it by its corner, and click the title to roll it up. Smart Sort keeps icons out from under it.</TextBlock>
+            <Button x:Name="AddFolderButton" Style="{StaticResource Main}" HorizontalAlignment="Left" Click="AddFolder_Click">Add a folder</Button>
+            <TextBlock x:Name="NoFolders" Style="{StaticResource Hint}" Margin="0,16,0,0">No folder boxes yet. Downloads is a good one to start with.</TextBlock>
+            <ItemsControl x:Name="FolderList" Focusable="False" Margin="0,14,0,0">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource PanelHover}" BorderThickness="2" Padding="10,8" Margin="0,0,0,8">
+                    <StackPanel>
+                      <DockPanel>
+                        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Click="RemoveFolderBox_Click" ToolTip="Takes the box off the desktop. The folder and its files stay.">Remove</Button>
+                        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Click="OpenFolderBox_Click">Open</Button>
+                        <ComboBox DockPanel.Dock="Right" Width="130" Margin="8,0,0,0" SelectedIndex="{Binding Order}" AutomationProperties.Name="Order"><ComboBoxItem>By name</ComboBoxItem><ComboBoxItem>Newest first</ComboBoxItem></ComboBox>
+                        <TextBox Text="{Binding Name, UpdateSourceTrigger=LostFocus}" MaxLength="40" KeyDown="EnterCommits" AutomationProperties.Name="Name of the box"/>
+                      </DockPanel>
+                      <TextBlock Text="{Binding Folder}" FontSize="15" Foreground="{DynamicResource Teal}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}"/>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          </ScrollViewer>
+          </Grid>
+          </DockPanel>
         </HeaderedContentControl>
 
         <HeaderedContentControl Grid.Column="2" x:Name="SettingsPage" Header="Settings" Visibility="Collapsed" Padding="16,12,6,12">
@@ -468,7 +593,13 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Button HorizontalAlignment="Left" Margin="0,16,0,0" Click="Folder_Click">Open data folder</Button>
+            <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,20,0,2">Share your setup</TextBlock>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8">Your groups, their rules and your theme colours in a file, for a friend or another PC. It holds nothing about your icons.</TextBlock>
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="ExportSetupButton" Click="ExportSetup_Click">Export setup</Button>
+              <Button x:Name="ImportSetupButton" Margin="8,0,0,0" Click="ImportSetup_Click">Import setup</Button>
+            </StackPanel>
+            <Button HorizontalAlignment="Left" Margin="0,20,0,0" Click="Folder_Click">Open data folder</Button>
           </StackPanel>
           </ScrollViewer>
         </HeaderedContentControl>

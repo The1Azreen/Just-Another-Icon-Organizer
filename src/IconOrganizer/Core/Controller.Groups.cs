@@ -25,6 +25,7 @@ public sealed partial class Controller
         Data.Groups.Remove(group);
         foreach (var key in Data.Overrides.Where(o => o.Value == group.Id).Select(o => o.Key).ToList()) Data.Overrides.Remove(key);
         Data.Boxes.Hidden.Remove(group.Id);
+        foreach (var page in Data.Pages) page.Groups.Remove(group.Id);
         Said?.Invoke($"Deleted the group \"{group.Name}\"", false);
         GroupsChanged();
     }
@@ -48,8 +49,23 @@ public sealed partial class Controller
         var pin = Data.Pinned.Add(key);
         if (!pin) Data.Pinned.Remove(key);
         Save();
-        if (pin && IsRolled(key)) await UnrollAsync([key]);  // a pinned icon doesn't hide with its group
+        if (pin && IsAway(key)) await UnrollAsync([key]);  // a pinned icon doesn't hide with its group
         Said?.Invoke(pin ? $"Pinned \"{name}\" where it is" : $"\"{name}\" can move again", false);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Pins every icon of a group where it is, or lets them all go when they already are.</summary>
+    public async Task TogglePinGroupAsync(string group)
+    {
+        var keys = Desktop.Icons.Select(i => i.Key).Where(k => CategoryOf(k) == group).ToList();
+        if (keys.Count == 0) return;
+        var pin = !keys.All(IsPinned);
+        if (pin) Data.Pinned.UnionWith(keys);
+        else Data.Pinned.ExceptWith(keys);
+        Save();
+        if (pin && keys.Where(IsAway).ToList() is { Count: > 0 } away) await UnrollAsync(away);
+        var name = Data.GroupOf(group).Name;
+        Said?.Invoke(pin ? $"Pinned {name} where it is ({keys.Count} icons)" : $"{name} can move again", false);
         Changed?.Invoke();
     }
 

@@ -1,55 +1,53 @@
 namespace IconOrganizer.Core;
 
-public enum TriggerKind { AppStarts, Time, GameFullscreen }
+public enum TriggerKind { AppStarts, Time, GameFullscreen, Network, Gamepad, Battery }
 
 /// <summary>Something that switches the layout by itself.</summary>
 public sealed class Trigger
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public TriggerKind Kind { get; set; }
-    /// <summary>Program name without ".exe", such as "obs64".</summary>
+    /// <summary>Program name without ".exe", such as "obs64", or the name of a network.</summary>
     public string App { get; set; } = "";
     public TimeOnly Time { get; set; }
     /// <summary>The days on which the time counts; empty for every day.</summary>
     public List<DayOfWeek> Days { get; set; } = [];
     /// <summary>The preset to apply; null means Smart Sort.</summary>
     public string? PresetId { get; set; }
-    /// <summary>Put the icons back when the app closes.</summary>
+    /// <summary>Put the icons back when it is over, such as when the app closes.</summary>
     public bool PutBack { get; set; }
 }
 
 /// <summary>Decides when triggers go off. It never reacts to what was already so when it first looked.</summary>
 public sealed class Automation
 {
-    readonly Dictionary<string, (string App, bool Running)> _apps = [];
-    readonly Dictionary<string, (bool On, DateTime? ChangedAt)> _fullscreen = [];
+    readonly Dictionary<string, (string App, bool On, DateTime? ChangedAt)> _states = [];
     static readonly TimeSpan Steady = TimeSpan.FromSeconds(6);
     DateTime? _last;
 
     public sealed record Event(Trigger Trigger, bool Ended);
 
-    public List<Event> Check(IReadOnlyList<Trigger> triggers, Func<string, bool> isRunning, DateTime now, bool gameFullscreen = false)
+    /// <param name="isOn">Whether what a trigger waits for is so now. Not asked for programs and times.</param>
+    public List<Event> Check(IReadOnlyList<Trigger> triggers, Func<string, bool> isRunning, DateTime now, Func<Trigger, bool>? isOn = null)
     {
         var events = new List<Event>();
-        foreach (var t in triggers.Where(t => t.Kind == TriggerKind.AppStarts && t.App.Length > 0))
+        foreach (var t in triggers.Where(t => t.Kind != TriggerKind.Time && (t.App.Length > 0 || t.Kind is not (TriggerKind.AppStarts or TriggerKind.Network))))
         {
-            var running = isRunning(t.App);
-            if (_apps.TryGetValue(t.Id, out var before) && before.App == t.App && before.Running != running) events.Add(new(t, !running));
-            _apps[t.Id] = (t.App, running);
-        }
-
-        foreach (var t in triggers.Where(t => t.Kind == TriggerKind.GameFullscreen))
-        {
-            if (!_fullscreen.TryGetValue(t.Id, out var state)) state = (gameFullscreen, null);
-            else if (state.On == gameFullscreen) state.ChangedAt = null;
-            // Looking at another window for a moment isn't the end of the game.
-            else if (state.ChangedAt is null) state.ChangedAt = now;
-            else if (now - state.ChangedAt >= Steady)
+            var app = t.Kind == TriggerKind.AppStarts;
+            var on = app ? isRunning(t.App) : isOn?.Invoke(t) == true;
+            if (!_states.TryGetValue(t.Id, out var state) || state.App != t.App) state = (t.App, on, null);
+            else if (state.On == on) state.ChangedAt = null;
+            else
             {
-                state = (gameFullscreen, null);
-                events.Add(new(t, !gameFullscreen));
+                // Looking at another window for a moment isn't the end of the game, and networks come and go.
+                state.ChangedAt ??= now;
+                if (app || now - state.ChangedAt >= Steady)
+                {
+                    state = (t.App, on, null);
+                    events.Add(new(t, !on));
+                }
             }
-            _fullscreen[t.Id] = state;
+            _states[t.Id] = state;
         }
 
         if (_last is { } last)

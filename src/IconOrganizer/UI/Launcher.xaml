@@ -18,7 +18,7 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <TextBlock x:Name="Nothing" Style="{StaticResource Hint}" Margin="2,8,0,0" Visibility="Collapsed">Nothing has that name.</TextBlock>
+      <TextBlock x:Name="Nothing" Style="{StaticResource Hint}" Margin="2,8,0,0" Visibility="Collapsed">Nothing has that name. You can also type a sum, or the name of a preset or page.</TextBlock>
     </StackPanel>
   </HeaderedContentControl>
 </Window>

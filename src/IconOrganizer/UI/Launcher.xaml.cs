@@ -9,21 +9,25 @@ namespace IconOrganizer.UI;
 
 sealed record LaunchRow(LaunchItem Item, ImageSource? Image)
 {
-    public string Where => Item.OnDesktop ? "" : "Start menu";
+    public const string Action = "do:", Answer = "sum:";
+    public bool IsOurs => Item.Key.StartsWith(Action, StringComparison.Ordinal) || Item.Key.StartsWith(Answer, StringComparison.Ordinal);
+    public string Where => Item.Key.StartsWith(Action, StringComparison.Ordinal) ? "This app" : Item.Key.StartsWith(Answer, StringComparison.Ordinal) ? "Enter copies it" : Item.OnDesktop ? "" : "Start menu";
 }
 
-/// <summary>A small search window: type a name, press Enter and it opens.</summary>
+/// <summary>A small search window: type a name, press Enter and it opens. It also knows presets and pages, and does sums.</summary>
 public partial class Launcher : Window
 {
+    static readonly ImageSource Own = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/JustAnotherIconOrganizer;component/Assets/app.png")) { DecodePixelWidth = 56 };
     readonly Controller _controller;
+    readonly Func<string, Task> _act;
     List<LaunchItem> _items;
     int _search;
     bool _closing;
 
-    public Launcher(Controller controller)
+    public Launcher(Controller controller, Func<string, Task>? act = null)
     {
         InitializeComponent();
-        _controller = controller;
+        (_controller, _act) = (controller, act ?? controller.DoAsync);
         _items = controller.Desktop.Icons.Select(i => new LaunchItem(i.Key, i.Name, true)).ToList();
         Left = SystemParameters.WorkArea.Left + (SystemParameters.WorkArea.Width - Width) / 2;
         Top = SystemParameters.WorkArea.Top + SystemParameters.WorkArea.Height * 0.2;
@@ -44,12 +48,14 @@ public partial class Launcher : Window
     async Task ShowResultsAsync()
     {
         var search = ++_search;
-        var found = LaunchSearch.Find(_items, SearchBox.Text);
-        Show(found.Select(i => new LaunchRow(i, _controller.Images.GetValueOrDefault(i.Key))).ToList());
-        if (found.All(i => _controller.Images.ContainsKey(i.Key))) return;
-        var rows = new List<LaunchRow>();
-        foreach (var item in found) rows.Add(new(item, await _controller.ImageOfAsync(item.Key)));
-        if (search == _search) Show(rows);
+        var found = LaunchSearch.Find(_items.Concat(_controller.Actions.Select(a => new LaunchItem(LaunchRow.Action + a.Action, a.Name, false))), SearchBox.Text);
+        if (Sum.Solve(SearchBox.Text) is { } answer) found.Insert(0, new(LaunchRow.Answer + answer, $"= {answer}", false));
+        List<LaunchRow> rows = found.Select(i => new LaunchRow(i, _controller.Images.GetValueOrDefault(i.Key))).Select(r => r.IsOurs ? r with { Image = Own } : r).ToList();
+        Show(rows);
+        if (rows.All(r => r.IsOurs || _controller.Images.ContainsKey(r.Item.Key))) return;
+        for (var i = 0; i < rows.Count; i++)
+            if (!rows[i].IsOurs) rows[i] = rows[i] with { Image = await _controller.ImageOfAsync(rows[i].Item.Key) };
+        if (search == _search) Show([.. rows]);
     }
 
     void Show(List<LaunchRow> rows)
@@ -82,6 +88,13 @@ public partial class Launcher : Window
     {
         if (Results.SelectedItem is not LaunchRow { Item: var item }) return;
         Leave();
+        if (item.Key.StartsWith(LaunchRow.Action, StringComparison.Ordinal)) { _ = _act(item.Key[LaunchRow.Action.Length..]); return; }
+        if (item.Key.StartsWith(LaunchRow.Answer, StringComparison.Ordinal))
+        {
+            try { Clipboard.SetDataObject(item.Key[LaunchRow.Answer.Length..], true); }
+            catch (System.Runtime.InteropServices.COMException e) { Trace.WriteLine($"The clipboard is in use: {e.Message}"); }
+            return;
+        }
         try
         {
             // Things such as the Recycle Bin have an id instead of a path.

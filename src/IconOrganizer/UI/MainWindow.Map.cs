@@ -39,15 +39,18 @@ public partial class MainWindow
         MoveEditsButton.Visibility = View == "now" ? Visibility.Visible : Visibility.Collapsed;
 
         var groups = Data.AllGroups.ToDictionary(g => g.Id);
-        var other = Category.BuiltIn[^1];
+        var other = Data.GroupOf(Category.Other);
         var icons = _controller.Desktop.Icons.Select(i =>
         {
             var category = _controller.Kinds.TryGetValue(i.Key, out var k) ? groups.GetValueOrDefault(k.Category, other) : other;
             return new MapIcon(i.Key, i.Name, plan.GetValueOrDefault(i.Key, i.Pos), _controller.Images.GetValueOrDefault(i.Key),
                 sorting ? DesktopMap.Frozen(category.Color) : null, sorting ? category.Name : "", _controller.IsPinned(i.Key));
         }).ToList();
-        Map.Show(_controller.Setup, icons, _controller.Desktop.IconSize, sorting ? Areas() : []);
+        Map.Show(_controller.Setup, icons, _controller.Desktop.IconSize, [.. Folders(), .. sorting ? Areas() : []]);
     }
+
+    IEnumerable<MapArea> Folders() => from f in Data.Folders let at = f.Bounds(_controller.Setup) where at is not null
+        select new MapArea(f.Title, at.Value, DesktopMap.Frozen("#9A93B8"));
 
     List<MapArea> Areas()
     {

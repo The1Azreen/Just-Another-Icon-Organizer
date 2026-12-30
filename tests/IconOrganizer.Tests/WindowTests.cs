@@ -35,14 +35,21 @@ public class WindowTests
                     prompt.Close();
                 }
                 controller.Data.Triggers.Add(new Trigger { App = "obs64" });
-                controller.Data.Triggers.Add(new Trigger { Kind = TriggerKind.Time });
+                foreach (var kind in Enum.GetValues<TriggerKind>()) controller.Data.Triggers.Add(new Trigger { Kind = kind });
                 var window = new MainWindow(controller) { Left = -30000, ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual };
                 window.Show();
                 DragOnTheMap(window, controller);
                 EditAGroup(window, controller);
+                UseTheDesktopPage(window, controller);
+                TidyFiles(window, folder);
+                ShowAFolder(controller, folder);
                 var launcher = new Launcher(controller) { Opacity = 0, ShowActivated = false };
                 launcher.Show();
+                ((System.Windows.Controls.TextBox)launcher.FindName("SearchBox")).Text = "6*7";
                 launcher.UpdateLayout();
+                Assert.Equal("= 42", ((LaunchRow)((System.Windows.Controls.ListBox)launcher.FindName("Results")).Items[0]).Item.Name);
+                ((System.Windows.Controls.TextBox)launcher.FindName("SearchBox")).Text = "apply w";
+                Assert.True(Assert.Single(((System.Windows.Controls.ListBox)launcher.FindName("Results")).Items.Cast<LaunchRow>()).IsOurs);
                 launcher.Close();
                 foreach (var theme in Themes.All.Append(Themes.Mine))
                 {
@@ -52,6 +59,11 @@ public class WindowTests
                     foreach (var page in new[] { "NavPresets", "NavSort", "NavScreens", "NavAuto", "NavClean", "NavBoxes", "NavSettings" })
                     {
                         ((System.Windows.Controls.RadioButton)window.FindName(page)).IsChecked = true;
+                        window.UpdateLayout();
+                    }
+                    foreach (var tab in new[] { "TabLoose", "TabPages", "TabFolders", "TabBoxes", "TabShortcuts" })
+                    {
+                        ((System.Windows.Controls.RadioButton)window.FindName(tab)).IsChecked = true;
                         window.UpdateLayout();
                     }
                 }
@@ -130,8 +142,127 @@ public class WindowTests
         Click("DeleteGroupButton");
         Assert.Empty(controller.Data.Groups);
         Assert.Equal(Visibility.Collapsed, page.Visibility);
+
+        // One of the app's own groups: only its name and colour, and both can be undone.
+        Click("EditGroupButton");
+        var id = controller.Data.Sort.Categories[0].Id;
+        var name = controller.Data.GroupOf(id).Name;
+        ((System.Windows.Controls.TextBox)window.FindName("GroupNameBox")).Text = "Other name";
+        Assert.Equal("Other name", controller.Data.GroupOf(id).Name);
+        Assert.Equal(Visibility.Collapsed, ((UIElement)window.FindName("RulePanel")).Visibility);
+        Click("DeleteGroupButton");
+        Assert.Equal(name, controller.Data.GroupOf(id).Name);
+        Click("GroupDoneButton");
         window.ShowRelease(new(new(9, 0, 0), ""));
     }
+
+    static void Click(MainWindow window, string name) =>
+        ((System.Windows.Controls.Button)window.FindName(name)).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+    static void UseTheDesktopPage(MainWindow window, Controller controller)
+    {
+        ((System.Windows.Controls.RadioButton)window.FindName("NavBoxes")).IsChecked = true;
+        ((System.Windows.Controls.RadioButton)window.FindName("TabPages")).IsChecked = true;
+        Click(window, "AddPageButton");
+        window.UpdateLayout();
+        var row = Assert.IsType<PageRow>(Assert.Single(((System.Windows.Controls.ItemsControl)window.FindName("PageList")).Items));
+        row.Groups.Single(g => g.Name == "Games").Show = true;
+        row.Name = " Play ";
+        var page = Assert.Single(controller.Data.Pages);
+        Assert.Equal(("Play", "games"), (page.Name, Assert.Single(page.Groups)));
+        controller.AddFolder(@"C:\Windows");
+        window.UpdateLayout();
+        var box = Assert.IsType<FolderRow>(Assert.Single(((System.Windows.Controls.ItemsControl)window.FindName("FolderList")).Items));
+        box.Name = "Win";
+        Assert.Equal("Win", controller.Data.Folders[0].Title);
+        controller.RemoveFolder(controller.Data.Folders[0]);
+    }
+
+    static void TidyFiles(MainWindow window, string folder)
+    {
+        window.ShowLoose([new(@"C:\Desk\a.pdf", "Document", folder, DateTime.Now), new(@"C:\Desk\b.pdf", "Document", folder, DateTime.Now)]);
+        window.UpdateLayout();
+        var button = (System.Windows.Controls.Button)window.FindName("MoveFilesButton");
+        Assert.Equal("Move 2 files", button.Content);
+        Click(window, "TickAllButton");
+        Assert.False(button.IsEnabled);
+        Click(window, "TickAllButton");
+        Click(window, "MoveFilesButton");
+        Assert.Equal("Sure? 2 will move", button.Content);  // asks first
+    }
+
+    static void ShowAFolder(Controller controller, string folder)
+    {
+        var inside = Directory.CreateDirectory(Path.Combine(folder, "Inside")).FullName;
+        Directory.CreateDirectory(Path.Combine(inside, "Z folder"));
+        foreach (var file in new[] { "b.txt", "a.lnk", "desktop.ini" }) File.WriteAllText(Path.Combine(inside, file), "");
+        File.SetAttributes(Path.Combine(inside, "desktop.ini"), FileAttributes.Hidden);
+        var box = new FolderBox { Folder = inside, Place = new(Main.Id, 0.1, 0.1, 0.3, 0.3) };
+        var window = new FolderBoxWindow(controller, box);
+        var tiles = (System.Windows.Controls.ListBox)window.FindName("Tiles");
+        List<string> Names() => tiles.Items.Cast<FileTile>().Select(t => t.Name).ToList();
+        void Until(Func<bool> done)
+        {
+            for (var i = 0; i < 300 && !done(); i++)
+            {
+                var frame = new System.Windows.Threading.DispatcherFrame();
+                window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => frame.Continue = false);
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+                Thread.Sleep(10);
+            }
+        }
+        window.Update();
+        Until(() => tiles.Items.Count == 3);
+        Assert.Equal(["Z folder", "a", "b.txt"], Names());
+        File.WriteAllText(Path.Combine(inside, "c.txt"), "");  // shows up by itself
+        Until(() => tiles.Items.Count == 4);
+        Assert.Contains("c.txt", Names());
+        box.Folder = Path.Combine(folder, "Gone");
+        window.Update();
+        Until(() => tiles.Items.Count == 0);
+        Assert.Contains("Can't find", ((System.Windows.Controls.TextBlock)window.FindName("Note")).Text);
+        window.Close();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern nint SendMessage(nint window, int message, nint w, nint l);
+
+    [Fact]
+    public void A_label_can_be_clicked_or_dragged()
+    {
+        const int move = 0x200, down = 0x201, up = 0x202, captureLost = 0x215;
+        var at = new Pt(100, 100);
+        var before = Shell.Pointer.Read;
+        Shell.Pointer.Read = () => at;
+        using var label = new Shell.LayeredWindow("test", clickThrough: false);
+        try
+        {
+            var log = new List<string>();
+            label.Clicked = () => log.Add("click");
+            label.Dragging = (x, y) => log.Add($"drag {x},{y}");
+            label.Dropped = (x, y) => log.Add($"drop {x},{y}");
+            void Go(int message, int x = 0, int y = 0) { at = new(at.X + x, at.Y + y); SendMessage(label.Handle, message, 0, 0); }
+            Go(down); Go(move, 2, 2); Go(up);
+            Assert.Equal(["click"], log);
+            log.Clear();
+            Go(down); Go(move, 40, 0); Go(move, 0, 30); Go(up);
+            Assert.Equal(["drag 40,0", "drag 40,30", "drop 40,30"], log);
+            log.Clear();
+            Go(down); Go(move, 40, 0); Go(captureLost); Go(up);  // called off, for example by Alt+Tab
+            Assert.Equal(["drag 40,0", "drag 0,0"], log);
+        }
+        finally { Shell.Pointer.Read = before; }
+    }
+
+    [Theory]
+    [InlineData(@"C:\Desk\a.txt", DragDropKeyStates.None, DragDropEffects.Move)]
+    [InlineData(@"C:\Desk\a.txt", DragDropKeyStates.ControlKey, DragDropEffects.Copy)]
+    [InlineData(@"D:\a.txt", DragDropKeyStates.None, DragDropEffects.Copy)]
+    [InlineData(@"D:\a.txt", DragDropKeyStates.ShiftKey, DragDropEffects.Move)]
+    [InlineData(@"C:\Box\a.txt", DragDropKeyStates.None, DragDropEffects.None)]
+    [InlineData(@"C:\Box", DragDropKeyStates.None, DragDropEffects.None)]
+    [InlineData(@"C:\", DragDropKeyStates.None, DragDropEffects.None)]
+    public void Dropping_in_a_folder_box_does_what_Explorer_does(string file, DragDropKeyStates keys, DragDropEffects effect) =>
+        Assert.Equal(effect, FolderBoxWindow.EffectOf([file], @"C:\Box", keys, DragDropEffects.All));
 
     [Theory]
     [InlineData(ModifierKeys.Control | ModifierKeys.Alt, Key.S, "Ctrl+Alt+S")]

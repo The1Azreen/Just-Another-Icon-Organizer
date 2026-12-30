@@ -4,7 +4,7 @@ public sealed record Category(string Id, string Name, string Color)
 {
     public const string Other = "other";
 
-    /// <summary>The groups the app comes with, in the default sorting order. <see cref="AppData.AllGroups"/> has the user's own as well.</summary>
+    /// <summary>The groups the app comes with, in the default sorting order. <see cref="AppData.AllGroups"/> has the user's own as well, and new names and colours.</summary>
     public static readonly IReadOnlyList<Category> BuiltIn =
     [
         new("system", "System & Hardware", "#8FA3FF"),

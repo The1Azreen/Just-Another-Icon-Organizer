@@ -324,7 +324,7 @@ public class SmallFeatureTests
         List<Automation.Event> For(int seconds, bool on)
         {
             var all = new List<Automation.Event>();
-            for (var i = 0; i < seconds; i += 2) all.AddRange(auto.Check([game], _ => false, t = t.AddSeconds(2), on));
+            for (var i = 0; i < seconds; i += 2) all.AddRange(auto.Check([game], _ => false, t = t.AddSeconds(2), _ => on));
             return all;
         }
         Assert.Empty(For(10, false));

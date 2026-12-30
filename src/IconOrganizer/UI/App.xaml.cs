@@ -14,6 +14,8 @@ public partial class App : Application
     Tray? _tray;
     SetupPrompt? _prompt;
     DesktopBoxes? _boxes;
+    FolderBoxes? _folders;
+    DesktopClicks? _clicks;
     Launcher? _launcher;
     Release? _release;
     DateTime _lookAt = DateTime.UtcNow.AddSeconds(20);
@@ -85,6 +87,7 @@ public partial class App : Application
         };
 
         _controller = new Controller(new Store(folder), startedWithWindows: toTray);
+        _controller.ShowHiddenIcons();  // only needed when the app was stopped the hard way
         _window = new MainWindow(_controller);
         _window.CloseRequested += Quit;
         MainWindow = _window;
@@ -99,6 +102,9 @@ public partial class App : Application
         _controller.QuestionWithdrawn += () => { _prompt?.Withdraw(); _prompt = null; };
 
         _boxes = new DesktopBoxes(_controller);
+        _folders = new FolderBoxes(_controller);
+        _controller.Changed += ListenForClicks;
+        ListenForClicks();
 
         ThreadPool.RegisterWaitForSingleObject(showSignal, (_, _) => Dispatcher.BeginInvoke(_window.Open), null, -1, false);
 
@@ -112,6 +118,17 @@ public partial class App : Application
 
         if (!toTray) _window.Open();
         _ = StartAsync(timer, command);
+    }
+
+    /// <summary>Only listens to clicks on the desktop when the user has chosen to hide icons that way.</summary>
+    void ListenForClicks()
+    {
+        if (_controller!.Data.DoubleClickHides == _clicks is not null) return;
+        _clicks?.Dispose();
+        _clicks = null;
+        if (!_controller.Data.DoubleClickHides) return;
+        _clicks = new DesktopClicks();
+        _clicks.DoubleClicked += () => _ = _controller.ToggleIconsAsync();
     }
 
     async Task StartAsync(DispatcherTimer timer, Command? command)
@@ -138,6 +155,12 @@ public partial class App : Application
     async Task RunOnceAsync(Command command, string folder)
     {
         (bool Ok, string Text) result;
+        if (command.Name is "page" or "icons")
+        {
+            Remote.Print("This only works while the app is running, because it brings your icons back when it closes");
+            Shutdown(1);
+            return;
+        }
         try
         {
             using var controller = new Controller(new Store(folder), startedWithWindows: false);
@@ -161,7 +184,7 @@ public partial class App : Application
     void OpenLauncher()
     {
         if (_launcher is not null) { _launcher.Activate(); return; }
-        _launcher = new Launcher(_controller!);
+        _launcher = new Launcher(_controller!, _window!.RunHotkey);
         _launcher.Closed += (_, _) => _launcher = null;
         _launcher.Show();
     }
@@ -170,6 +193,7 @@ public partial class App : Application
     {
         _prompt?.Withdraw();  // signing out isn't an answer; ask again next time
         _controller?.Unpark();
+        _controller?.ShowHiddenIcons();
         base.OnSessionEnding(e);
     }
 
@@ -178,6 +202,8 @@ public partial class App : Application
         _prompt?.Withdraw();
         _tray?.Dispose();
         _boxes?.Dispose();
+        _folders?.Dispose();
+        _clicks?.Dispose();
         _controller?.Save();
         _controller?.Dispose();
         Shutdown();

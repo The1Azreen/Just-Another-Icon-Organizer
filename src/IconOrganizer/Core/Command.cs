@@ -7,7 +7,9 @@ public sealed record Command(string Name, string Argument = "")
         --apply "name"   apply a preset
         --sort           sort the desktop
         --undo           put the icons back to before the last change
-        --unroll         show the icons of rolled up groups
+        --unroll         show the icons of rolled up groups and of all pages
+        --page "name"    show a page; "next" for the next one, "all" for every icon
+        --icons          hide all icons, or show them again
         --launch         open the quick launcher
         --list           list the presets
         --quit           close the app
@@ -27,7 +29,8 @@ public sealed record Command(string Name, string Argument = "")
                 case "--tray": break;
                 case "--data": Next(); break;
                 case "--apply": found = new("apply", Next()); break;
-                case "--sort" or "--undo" or "--unroll" or "--launch" or "--list" or "--quit" or "--help": found = new(args[i][2..].ToLowerInvariant()); break;
+                case "--page": found = new("page", Next()); break;
+                case "--icons" or "--sort" or "--undo" or "--unroll" or "--launch" or "--list" or "--quit" or "--help": found = new(args[i][2..].ToLowerInvariant()); break;
                 case "-h" or "/?": found = new("help"); break;
                 default: throw new ArgumentException($"Unknown option {args[i]}");
             }
@@ -62,6 +65,15 @@ public sealed partial class Controller
                 case "unroll":
                     await UnrollAsync();
                     return (true, "Showed all icons");
+                case "page":
+                    if (command.Argument.Equals("next", StringComparison.OrdinalIgnoreCase)) await ShowNextPageAsync();
+                    else if (Data.Pages.FirstOrDefault(p => p.Name.Equals(command.Argument, StringComparison.CurrentCultureIgnoreCase)) is { } page) await ShowPageAsync(page);
+                    else if (command.Argument.Equals("all", StringComparison.OrdinalIgnoreCase)) await ShowPageAsync(null);
+                    else return (false, $"There is no page called \"{command.Argument}\"");
+                    return (true, said);
+                case "icons":
+                    await ToggleIconsAsync();
+                    return (true, said);
                 case "list": return (true, string.Join("\n", Data.Presets.Select(p => p.Name)));
                 default: return (false, $"Unknown command {command.Name}");
             }
