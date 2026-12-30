@@ -6,21 +6,38 @@ public sealed record Placement(Dictionary<string, Pt> Targets, int Missing, int 
 /// <summary>Turns a saved layout into positions for the screens that are connected now.</summary>
 public static class LayoutFitter
 {
-    public static Placement Fit(Layout saved, DisplaySetup now, DesktopSnapshot desktop)
+    public static Placement Fit(Layout saved, DisplaySetup now, DesktopSnapshot desktop, Func<string, bool>? isPinned = null)
     {
         var matches = Match(saved.Icons, desktop.Icons);
         var missing = saved.Icons.Count - matches.Count;
         var board = new Board(now, desktop.Spacing, desktop.IconSize);
+        // Pinned icons stay, and nothing else may take their place.
+        var pinned = isPinned is null ? [] : desktop.Icons.Where(i => isPinned(i.Key)).ToList();
+        matches.RemoveAll(m => pinned.Contains(m.Icon));
+        var fixedCells = new HashSet<(Grid, Cell)>();
+        if (board.Grids.Count > 0)
+            foreach (var icon in pinned)
+            {
+                board.TakeAt(icon.Pos);
+                fixedCells.Add((board.GridAt(icon.Pos), board.GridAt(icon.Pos).CellOf(icon.Pos)));
+            }
         var targets = new Dictionary<string, Pt>(StringComparer.OrdinalIgnoreCase);
         var unplaced = 0;
 
         var exact = saved.Setup.Key == now.Key && saved.Spacing == desktop.Spacing;
         if (exact)
         {
-            foreach (var (icon, pos) in matches)
+            bool Blocked(Pt pos) => fixedCells.Count > 0 && board.GridAt(pos) is var g && fixedCells.Contains((g, g.CellOf(pos)));
+            foreach (var (icon, pos) in matches.Where(m => !Blocked(m.Pos)))
             {
                 board.TakeAt(pos);
                 targets[icon.Key] = pos;
+            }
+            foreach (var (icon, pos) in matches.Where(m => Blocked(m.Pos)))
+            {
+                var grid = board.GridAt(pos);
+                if ((board.TakeNearest(grid, grid.CellOf(pos)) ?? board.TakeFirstFree(grid)) is { } placed) targets[icon.Key] = placed;
+                else unplaced++;
             }
         }
         else
@@ -47,7 +64,7 @@ public static class LayoutFitter
             }
         }
 
-        MoveNewIconsOutOfTheWay(board, desktop, targets);
+        MoveNewIconsOutOfTheWay(board, desktop with { Icons = desktop.Icons.Except(pinned).ToList() }, targets);
         return new Placement(targets, missing, unplaced, exact);
     }
 

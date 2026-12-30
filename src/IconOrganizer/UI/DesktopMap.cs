@@ -7,7 +7,7 @@ using IconOrganizer.Core;
 
 namespace IconOrganizer.UI;
 
-public sealed record MapIcon(string Key, string Name, Pt Pos, ImageSource? Image, Brush? Color, string Note);
+public sealed record MapIcon(string Key, string Name, Pt Pos, ImageSource? Image, Brush? Color, string Note, bool Pinned = false);
 
 /// <summary>A part of a screen that belongs to one group.</summary>
 public sealed record MapArea(string Name, Box Bounds, Brush Color);
@@ -29,6 +29,9 @@ public sealed class DesktopMap : FrameworkElement
     public event Action<string, Pt>? IconDropped;
     /// <summary>A rectangle was drawn between two points of one screen.</summary>
     public event Action<Pt, Pt>? AreaDrawn;
+
+    /// <summary>An icon was clicked with the right button.</summary>
+    public event Action<string>? PinToggled;
 
     public bool CanDrag { get; set; }
 
@@ -144,6 +147,13 @@ public sealed class DesktopMap : FrameworkElement
             }
             if (icon.Image is not null) dc.DrawImage(icon.Image, r);
             else if (icon.Color is null) dc.DrawRectangle(Theme("Teal"), null, r);
+            if (icon.Pinned)
+            {
+                dc.PushTransform(new TranslateTransform(Math.Round(r.Right - 2), Math.Round(r.Top - 7)));
+                dc.DrawRectangle(Theme("MapBack"), null, new Rect(0, 0, 10, 12));
+                dc.DrawGeometry(Theme("Strong"), null, PinShape);
+                dc.Pop();
+            }
             if (found)
             {
                 var ring = r;
@@ -171,9 +181,16 @@ public sealed class DesktopMap : FrameworkElement
         if (!Drawing) Cursor = CanDrag && hit is not null ? Cursors.Hand : null;
         _tip.IsOpen = hit is not null && !Drawing;
         if (hit is null) return;
-        _tip.Content = hit.Note.Length > 0 ? $"{hit.Name}\n{hit.Note}" : hit.Name;
+        _tip.Content = string.Join("\n", new[] { hit.Name, hit.Note, hit.Pinned ? "Pinned" : "" }.Where(t => t.Length > 0));
         _tip.HorizontalOffset = p.X + 14;
         _tip.VerticalOffset = p.Y + 18;
+    }
+
+    static readonly Geometry PinShape = Geometry.Parse("M3,1 H7 V3 H6 V5 H8 V7 H6 V11 H4 V7 H2 V5 H4 V3 H3 Z");
+
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        if (CanDrag && !Drawing && !_pressed && _setup.Screens.Count > 0 && HitTest(e.GetPosition(this)) is { } hit) PinToggled?.Invoke(hit.Key);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)

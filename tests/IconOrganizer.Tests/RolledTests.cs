@@ -32,7 +32,7 @@ public sealed class RolledTests : IDisposable
     public void Dispose()
     {
         _app.Dispose();
-        if (Directory.Exists(_folder)) Directory.Delete(_folder, true);
+        Remove(_folder);
     }
 
     /// <summary>With "Align icons to grid" on, Explorer doesn't let an icon leave the screen.</summary>

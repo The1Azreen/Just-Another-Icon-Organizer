@@ -3,6 +3,14 @@ namespace IconOrganizer.Tests;
 /// <summary>A 4K main screen at 200% with a 1440p screen at 125% on its left, as measured on a real desktop.</summary>
 static class TestData
 {
+    /// <summary>Deletes a test's data folder. Work the app does in the background may still be saving to it.</summary>
+    public static void Remove(string folder)
+    {
+        for (var attempt = 0; Directory.Exists(folder); attempt++)
+            try { Directory.Delete(folder, true); }
+            catch (Exception e) when (attempt < 50 && e is (IOException or UnauthorizedAccessException)) { Thread.Sleep(20); }
+    }
+
     public static readonly Pt Spacing = new(152, 220);
 
     public static readonly Screen Main = new()

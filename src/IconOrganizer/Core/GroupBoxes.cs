@@ -20,7 +20,8 @@ public static class GroupBoxes
             && (Left <= o.Right && o.Left <= Right || Top <= o.Bottom && o.Top <= Bottom);
     }
 
-    public static List<GroupBox> Find(DesktopSnapshot desktop, Func<string, string?> categoryOf, SortOptions options, DisplaySetup setup)
+    public static List<GroupBox> Find(DesktopSnapshot desktop, Func<string, string?> categoryOf, SortOptions options, DisplaySetup setup,
+        IReadOnlyList<Category>? groups = null)
     {
         var board = new Board(setup, desktop.Spacing, desktop.IconSize);
         var result = new List<GroupBox>();
@@ -31,7 +32,7 @@ public static class GroupBoxes
         foreach (var grid in board.Grids)
         {
             var here = icons.Where(i => i.Grid == grid).ToList();
-            foreach (var group in Category.All.Where(c => c.Id != Category.Other))
+            foreach (var group in (groups ?? Category.BuiltIn).Where(c => c.Id != Category.Other))
             {
                 var cells = here.Where(i => i.Category == group.Id).Select(i => i.Cell).ToHashSet();
                 var others = here.Where(i => i.Category != group.Id).Select(i => i.Cell).ToHashSet();

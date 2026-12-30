@@ -100,7 +100,11 @@ public sealed partial class Controller : IDisposable
 
     public void Save()
     {
-        try { _store.Save(Data); }
+        try
+        {
+            // The shell thread edits the list of rolled up icons, which must not change while it is written.
+            lock (Data.Rolled) _store.Save(Data);
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Said?.Invoke($"Couldn't save: {e.Message}", true); }
     }
 
@@ -153,8 +157,13 @@ public sealed partial class Controller : IDisposable
         }
     }
 
-    void Reclassify() => Kinds = Desktop.Icons.Where(i => _inspected.ContainsKey(i.Key))
-        .ToDictionary(i => i.Key, i => Classifier.Classify(_inspected[i.Key].Info, Data.Overrides), StringComparer.OrdinalIgnoreCase);
+    void Reclassify()
+    {
+        // When several of the user's own groups fit, the one higher up in the list wins.
+        var groups = Data.Groups.OrderBy(g => Data.Sort.Categories.FindIndex(c => c.Id == g.Id)).ToList();
+        Kinds = Desktop.Icons.Where(i => _inspected.ContainsKey(i.Key))
+            .ToDictionary(i => i.Key, i => Classifier.Classify(_inspected[i.Key].Info, Data.Overrides, groups), StringComparer.OrdinalIgnoreCase);
+    }
 
     public void SetCategory(string key, string? category)
     {
@@ -169,7 +178,7 @@ public sealed partial class Controller : IDisposable
     // ---- Planning (nothing moves yet) ----
 
     public Placement PlanSort() =>
-        SmartSorter.Plan(Desktop, Kinds.ToDictionary(k => k.Key, k => k.Value.Category, StringComparer.OrdinalIgnoreCase), Data.Sort, Setup, Weight);
+        SmartSorter.Plan(Desktop, Kinds.ToDictionary(k => k.Key, k => k.Value.Category, StringComparer.OrdinalIgnoreCase), Data.Sort, Setup, Weight, IsPinned);
 
     /// <summary>Heavier icons come first in their group.</summary>
     double Weight(DesktopIcon icon)
@@ -191,7 +200,7 @@ public sealed partial class Controller : IDisposable
     /// <summary>Reads the desktop without remembering or changing anything.</summary>
     public Task<DesktopSnapshot> PeekAsync() => _shell.Run(ReadDesktop);
 
-    public Placement PlanLayout(Layout layout) => LayoutFitter.Fit(layout, Setup, Desktop);
+    public Placement PlanLayout(Layout layout) => PlanAroundPins(layout, homes: null);
 
     /// <summary>Leaves only one group or one screen in a layout. The other icons then stay where they are.</summary>
     public Layout Only(Layout layout, Part? part)
@@ -225,7 +234,13 @@ public sealed partial class Controller : IDisposable
     {
         await RefreshAsync();
         if (Desktop.Icons.Count == 0) return;
-        preset.Layout = Only(Layout.From(Desktop, Setup, _windows.Now()), preset.Part) with { Wallpaper = preset.Layout.Wallpaper };
+        var layout = Only(Layout.From(Desktop, Setup, _windows.Now()), preset.Part);
+        if (layout.Icons.Count == 0)  // its group is empty now, or was deleted
+        {
+            Said?.Invoke("There are no icons in that part of the desktop", true);
+            return;
+        }
+        preset.Layout = layout with { Wallpaper = preset.Layout.Wallpaper };
         Save();
         Said?.Invoke($"Updated \"{preset.Name}\"", false);
         Changed?.Invoke();
@@ -253,7 +268,13 @@ public sealed partial class Controller : IDisposable
         var present = Desktop.Icons.Select(i => i.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var away = preset.Layout.Setup.Key == Setup.Key ? preset.Layout.Icons.Where(i => !present.Contains(i.Key)) : [];
         var layout = Layout.From(Desktop with { Icons = Desktop.Icons.Select(i => i with { Pos = plan.GetValueOrDefault(i.Key, i.Pos) }).ToList() }, Setup, _windows.Now());
-        preset.Layout = Only(layout, preset.Part) with { Wallpaper = preset.Layout.Wallpaper };
+        layout = Only(layout, preset.Part);
+        if (layout.Icons.Count == 0)
+        {
+            Said?.Invoke("There are no icons in that part of the desktop", true);
+            return;
+        }
+        preset.Layout = layout with { Wallpaper = preset.Layout.Wallpaper };
         preset.Layout.Icons.AddRange(away);
         Save();
         Said?.Invoke($"Updated \"{preset.Name}\"", false);
@@ -587,7 +608,7 @@ public sealed partial class Controller : IDisposable
         desktop = await _shell.Run(() => { MoveIcons(targets); return ReadDesktop(); });
         Desktop = desktop;
         var what = targets.Count == 1 ? $"\"{ready.First(i => targets.ContainsKey(i.Key)).Name}\"" : $"{targets.Count} new icons";
-        var where = groups.Count == 1 ? Category.Get(groups.First()).Name : "their groups";
+        var where = groups.Count == 1 ? Data.GroupOf(groups.First()).Name : "their groups";
         Said?.Invoke($"Put {what} with {where}", false);
         Changed?.Invoke();
         return desktop;
@@ -659,11 +680,11 @@ public sealed partial class Controller : IDisposable
 
     /// <summary>Finishes a setup change by applying a layout, or by leaving the icons alone when it is null.</summary>
     public Task AnswerAsync(Layout? layout, string done = "Fitted your icons to these screens") =>
-        FinishAsync(layout is null ? null : () => PlanLayout(layout), done, layout?.Wallpaper);
+        FinishAsync(layout is null ? null : () => PlanAroundPins(layout, homes: ActiveProfile?.Last ?? new Layout()), done, layout?.Wallpaper);
 
     /// <summary>Finishes a setup change by bringing back the setup's own layout.</summary>
     public Task AnswerAsync(SetupProfile own, string done) =>
-        FinishAsync(() => PlanLayout(own.LastWithReturned(Desktop) ?? new Layout()), done);
+        FinishAsync(() => LayoutFitter.Fit(own.LastWithReturned(Desktop) ?? new Layout(), Setup, Desktop), done);
 
     async Task FinishAsync(Func<Placement>? plan, string done, Dictionary<string, string>? wallpaper = null)
     {
@@ -684,10 +705,10 @@ public sealed partial class Controller : IDisposable
     async Task RestoreAfterExplorerAsync(SetupProfile profile)
     {
         Desktop = await _shell.Run(ReadDesktop);
-        var plan = PlanLayout(profile.LastWithReturned(Desktop)!);
+        var plan = LayoutFitter.Fit(profile.LastWithReturned(Desktop)!, Setup, Desktop);
         // One or two icons out of place is probably the user having moved them just before.
         if (Misplaced(plan.Targets).Count <= 2) return;
-        if (await ApplyAsync(() => PlanLayout(profile.LastWithReturned(Desktop)!), "Put your icons back after Explorer restarted"))
+        if (await ApplyAsync(() => LayoutFitter.Fit(profile.LastWithReturned(Desktop)!, Setup, Desktop), "Put your icons back after Explorer restarted"))
             _checkRestoreAt = _windows.Now().AddSeconds(4);
         else ExplorerRestarted();
     }

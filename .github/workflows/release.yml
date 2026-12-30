@@ -1,0 +1,24 @@
+# Push a tag such as v1.2.0 to publish that version.
+name: Release
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/IconOrganizer.Tests
+      - run: ./installer/build.ps1 -Version $env:TAG.TrimStart('v')
+      - run: |
+          $version = $env:TAG.TrimStart('v')
+          gh release create $env:TAG "release/JustAnotherIconOrganizer-$version-setup.exe" "release/JustAnotherIconOrganizer-$version-portable.exe" release/SHA256SUMS.txt --title "Just Another Icon Organizer $version" --generate-notes --verify-tag

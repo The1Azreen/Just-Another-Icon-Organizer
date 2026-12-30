@@ -401,7 +401,7 @@ public sealed class ControllerTests : IDisposable
     public void Dispose()
     {
         _app.Dispose();
-        if (Directory.Exists(_folder)) Directory.Delete(_folder, true);
+        Remove(_folder);
     }
 
     Dictionary<string, Pt> Positions() => _desktop.Icons.ToDictionary(i => i.Key, i => i.Pos);

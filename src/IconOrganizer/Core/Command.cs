@@ -10,6 +10,7 @@ public sealed record Command(string Name, string Argument = "")
         --unroll         show the icons of rolled up groups
         --launch         open the quick launcher
         --list           list the presets
+        --quit           close the app
         --tray           start without a window
         --data "folder"  use another data folder
         """;
@@ -26,7 +27,7 @@ public sealed record Command(string Name, string Argument = "")
                 case "--tray": break;
                 case "--data": Next(); break;
                 case "--apply": found = new("apply", Next()); break;
-                case "--sort" or "--undo" or "--unroll" or "--launch" or "--list" or "--help": found = new(args[i][2..].ToLowerInvariant()); break;
+                case "--sort" or "--undo" or "--unroll" or "--launch" or "--list" or "--quit" or "--help": found = new(args[i][2..].ToLowerInvariant()); break;
                 case "-h" or "/?": found = new("help"); break;
                 default: throw new ArgumentException($"Unknown option {args[i]}");
             }

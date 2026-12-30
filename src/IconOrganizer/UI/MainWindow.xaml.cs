@@ -20,7 +20,7 @@ public partial class MainWindow : Window
     static readonly int TaskbarCreated = (int)Shell.Native.RegisterWindowMessage("TaskbarCreated");
     /// <summary>The layout picked on the Screens page, kept while the list is rebuilt.</summary>
     Layout? _picked;
-    string _group = Category.All[0].Id;
+    string _group = Category.BuiltIn[0].Id;
     bool _filling, _quitting, _busy;
     readonly Hotkeys _hotkeys;
 
@@ -59,6 +59,8 @@ public partial class MainWindow : Window
         _hotkeys = new Hotkeys(handle);
         Map.IconDropped += DropIcon;
         Map.AreaDrawn += SetArea;
+        Map.PinToggled += TogglePin;
+        VersionText.Text = $"Asks GitHub for the number of the latest version. Nothing about you or your desktop is sent. You have version {Updates.Current}.";
         ShowClock();
         Fill();
         RegisterHotkeys();
@@ -156,6 +158,8 @@ public partial class MainWindow : Window
             PlaceNewBox.IsChecked = Data.PlaceNewIcons;
             TrayBox.IsChecked = Data.CloseToTray;
             AnimateBox.IsChecked = Data.Animate;
+            UpdatesBox.IsChecked = Data.CheckUpdates;
+            FillGroupPage();
             FillBoxes();
             FillTheme();
             UnusedBox.SelectedItem = UnusedBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == Data.UnusedMonths.ToString()) ?? UnusedBox.Items[0];
@@ -196,6 +200,7 @@ public partial class MainWindow : Window
 
     void FillSort()
     {
+        if (Data.Sort.Categories.All(c => c.Id != _group)) _group = Data.Sort.Categories[0].Id;  // it was deleted
         FlowBox.SelectedIndex = (int)Data.Sort.Flow;
         OrderBox.SelectedIndex = (int)Data.Sort.Order;
         GapsBox.IsChecked = Data.Sort.Gaps;
@@ -211,7 +216,7 @@ public partial class MainWindow : Window
         places.Add(new Place("Leave alone", null, true));
 
         var counts = _controller.Kinds.Values.CountBy(k => k.Category).ToDictionary();
-        var rows = Data.Sort.Categories.Select(c => new GroupRow(c, counts.GetValueOrDefault(c.Id), places, _ => { SortChanged(); Dispatcher.BeginInvoke(Fill); })).ToList();
+        var rows = Data.Sort.Categories.Select(c => new GroupRow(c, Data.GroupOf(c.Id), counts.GetValueOrDefault(c.Id), places, _ => { SortChanged(); Dispatcher.BeginInvoke(Fill); })).ToList();
         GroupList.ItemsSource = rows;
         GroupList.SelectedItem = rows.FirstOrDefault(r => r.Pref.Id == _group);
         FillIcons();
@@ -219,14 +224,15 @@ public partial class MainWindow : Window
 
     void FillIcons()
     {
-        IconsPanel.Header = Category.Get(_group).Name;
+        IconsPanel.Header = Data.GroupOf(_group).Name;
+        EditGroupButton.Visibility = CustomGroupOf(_group) is null ? Visibility.Collapsed : Visibility.Visible;
         ClearAreaButton.IsEnabled = Data.Sort.Categories.Single(c => c.Id == _group).Area is not null;
-        var choices = Category.All.Select(c => new CategoryChoice(c.Name, c.Id)).ToList();
+        var choices = Data.AllGroups.Select(c => new CategoryChoice(c.Name, c.Id)).ToList();
         var chosen = choices.Append(new CategoryChoice("(decide for me)", null)).ToList();
         var rows = _controller.Desktop.Icons
             .Where(i => _controller.Kinds.TryGetValue(i.Key, out var k) && k.Category == _group)
             .OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Select(i => new IconRow(i, _controller.Kinds[i.Key], _controller.Images.GetValueOrDefault(i.Key),
+            .Select(i => new IconRow(i, _controller.Kinds[i.Key], _controller.Images.GetValueOrDefault(i.Key), _controller.IsPinned(i.Key),
                 Data.Overrides.ContainsKey(i.Key) ? chosen : choices,
                 // Wait until the drop-down has finished before its row is rebuilt.
                 (key, category) => Dispatcher.BeginInvoke(() => { ForgetEdits("sort"); _controller.SetCategory(key, category); })))
@@ -261,6 +267,7 @@ public partial class MainWindow : Window
     {
         if (_filling) return;
         static Visibility If(bool? on) => on == true ? Visibility.Visible : Visibility.Collapsed;
+        CloseGroupPage();
         MapPages.Visibility = If(NavPresets.IsChecked == true || NavSort.IsChecked == true);
         PresetsPage.Visibility = If(NavPresets.IsChecked);
         SortPage.Visibility = If(NavSort.IsChecked);
@@ -384,8 +391,7 @@ public partial class MainWindow : Window
         if (to < 0 || to >= list.Count) return;
         (list[from], list[to]) = (list[to], list[from]);
         _group = row.Pref.Id;
-        SortChanged();
-        Fill();
+        GroupEdited();
     }
 
     void SortOption_Changed(object s, RoutedEventArgs e)
@@ -434,6 +440,7 @@ public partial class MainWindow : Window
         Data.PlaceNewIcons = PlaceNewBox.IsChecked == true;
         Data.CloseToTray = TrayBox.IsChecked == true;
         Data.Animate = AnimateBox.IsChecked == true;
+        Data.CheckUpdates = UpdatesBox.IsChecked == true;
         if (s == AutostartBox) Autostart.Enabled = AutostartBox.IsChecked == true;
         _controller.Save();
         UpdateAnimation();

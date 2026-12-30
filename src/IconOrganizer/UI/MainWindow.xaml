@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="clr-namespace:IconOrganizer.UI"
         Title="Just Another Icon Organizer" Icon="pack://application:,,,/JustAnotherIconOrganizer;component/Assets/app.png"
-        Width="1180" Height="860" MinWidth="940" MinHeight="790" WindowStartupLocation="CenterScreen"
+        Width="1180" Height="860" MinWidth="1100" MinHeight="790" WindowStartupLocation="CenterScreen"
         FontFamily="{StaticResource Pixel}" FontSize="18" Foreground="{DynamicResource Gold}" Background="{DynamicResource Panel}"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
   <WindowChrome.WindowChrome>
@@ -76,7 +76,7 @@
           <HeaderedContentControl Header="Navigation" Padding="8,8,8,2">
             <StackPanel>
               <RadioButton x:Name="NavPresets" Style="{StaticResource Nav}" GroupName="Nav" IsChecked="True" Checked="Nav_Checked">Presets</RadioButton>
-              <RadioButton x:Name="NavSort" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Smart Sort</RadioButton>
+              <RadioButton x:Name="NavSort" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked" Click="NavSort_Click">Smart Sort</RadioButton>
               <RadioButton x:Name="NavScreens" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Screens</RadioButton>
               <RadioButton x:Name="NavAuto" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Automatic</RadioButton>
               <RadioButton x:Name="NavClean" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Clean up</RadioButton>
@@ -171,7 +171,10 @@
                     <CheckBox x:Name="GapsBox" Margin="0,2,12,2" Click="SortOption_Changed">Gaps</CheckBox>
                     <CheckBox x:Name="RightBox" Margin="0,2,0,2" Click="SortOption_Changed">From right</CheckBox>
                   </WrapPanel>
-                  <Button Grid.Column="1" x:Name="SortButton" VerticalAlignment="Bottom" Style="{StaticResource Main}" Click="Sort_Click">Sort desktop</Button>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
+                    <Button x:Name="NewGroupButton" Margin="0,0,0,6" Click="NewGroup_Click" ToolTip="Make a group of your own, with rules for what belongs in it">New group</Button>
+                    <Button x:Name="SortButton" Style="{StaticResource Main}" Click="Sort_Click">Sort desktop</Button>
+                  </StackPanel>
                 </Grid>
                 <ListBox x:Name="GroupList" SelectionChanged="Group_Selected">
                   <ListBox.ItemTemplate>
@@ -194,8 +197,9 @@
             <HeaderedContentControl Grid.Column="2" x:Name="IconsPanel">
               <DockPanel>
               <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                <Button DockPanel.Dock="Right" x:Name="ClearAreaButton" Margin="8,0,0,0" Click="ClearArea_Click">Clear area</Button>
-                <Button x:Name="AreaButton" Click="Area_Click" ToolTip="Give this group a part of a screen of its own">Draw its area</Button>
+                <Button DockPanel.Dock="Right" x:Name="ClearAreaButton" Margin="8,0,0,0" Click="ClearArea_Click" ToolTip="Take the area away from this group">Clear area</Button>
+                <Button DockPanel.Dock="Right" x:Name="EditGroupButton" Margin="8,0,0,0" Click="EditGroup_Click" ToolTip="Name, colour and rules of this group">Edit</Button>
+                <Button x:Name="AreaButton" Click="Area_Click" ToolTip="Give this group a part of a screen of its own">Draw area</Button>
               </DockPanel>
               <Grid>
                 <TextBlock x:Name="NoIcons" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center">Nothing in this group.</TextBlock>
@@ -204,6 +208,7 @@
                     <DataTemplate>
                       <DockPanel>
                         <ComboBox DockPanel.Dock="Right" Width="120" FontSize="15" VerticalAlignment="Center" ItemsSource="{Binding Choices}" DisplayMemberPath="Name" SelectedItem="{Binding Choice, Mode=TwoWay}" ToolTip="Put it in another group" AutomationProperties.Name="Group"/>
+                        <Button DockPanel.Dock="Right" Padding="5,4" Margin="0,0,6,0" VerticalAlignment="Center" Click="Pin_Click" ToolTip="{Binding PinHint}" AutomationProperties.Name="{Binding PinHint}"><Path Data="M1,0 H5 V2 H4 V4 H6 V6 H4 V10 H2 V6 H0 V4 H2 V2 H1 Z" Fill="{DynamicResource ButtonText}" Opacity="{Binding PinOpacity}"/></Button>
                         <Image Source="{Binding Image}" Width="28" Height="28" Margin="0,0,8,0"/>
                         <StackPanel Margin="0,0,6,0">
                           <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Strong}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
@@ -218,6 +223,59 @@
             </HeaderedContentControl>
           </Grid>
         </Grid>
+
+        <HeaderedContentControl Grid.Column="2" x:Name="GroupPage" Visibility="Collapsed" Padding="12">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <Button Padding="3" Click="GroupColor_Click" ToolTip="Pick a colour" AutomationProperties.Name="Colour of the group"><Rectangle x:Name="GroupColor" Width="34" Height="22"/></Button>
+              <TextBox x:Name="GroupNameBox" Margin="8,0,0,0" MaxLength="40" TextChanged="GroupName_Changed" AutomationProperties.Name="Name of the group"/>
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">An icon belongs here when any of these rules fits. Your own groups come before the app's, and the one highest in the Smart Sort list wins. Icons you put in a group by hand stay there.</TextBlock>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="False">
+              <Button x:Name="GroupDoneButton" Style="{StaticResource Main}" MinWidth="110" Click="GroupDone_Click">Done</Button>
+              <Button x:Name="DeleteGroupButton" DockPanel.Dock="Right" MinWidth="130" Click="DeleteGroup_Click">Delete group</Button>
+            </DockPanel>
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto" MaxHeight="330"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <ItemsControl x:Name="RuleList" Focusable="False">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid Margin="0,0,6,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                        <ComboBox ItemsSource="{Binding Kinds}" DisplayMemberPath="Name" SelectedItem="{Binding Kind, Mode=TwoWay}" AutomationProperties.Name="Kind of rule"/>
+                        <TextBox Grid.Column="1" Margin="8,0,0,0" MaxLength="400" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged, Delay=300}" AutomationProperties.Name="What to look for"/>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                          <Button Margin="8,0,0,0" Click="RuleFolder_Click" Visibility="{Binding FolderVisible}">Choose...</Button>
+                          <Button Margin="8,0,0,0" MinWidth="86" Click="RemoveRule_Click">Remove</Button>
+                        </StackPanel>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Example}" Style="{StaticResource Hint}" Margin="8,3,0,0"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+              <StackPanel Grid.Row="1">
+                <Button x:Name="AddRuleButton" HorizontalAlignment="Left" Click="AddRule_Click">Add a rule</Button>
+                <TextBlock x:Name="GroupIconCount" Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,16,0,6"/>
+              </StackPanel>
+              <ListBox Grid.Row="2" x:Name="GroupIcons" Focusable="False">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel>
+                      <Image Source="{Binding Image}" Width="28" Height="28" Margin="0,0,10,0"/>
+                      <StackPanel>
+                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Strong}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Reason}" FontSize="15" Foreground="{DynamicResource Teal}" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </DockPanel>
+        </HeaderedContentControl>
 
         <HeaderedContentControl Grid.Column="2" x:Name="ScreensPage" Header="Screens" Visibility="Collapsed" Padding="12">
           <DockPanel>
@@ -396,6 +454,8 @@
             <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">Screen changes are only noticed while the app is running, so this is worth turning on.</TextBlock>
             <CheckBox x:Name="TrayBox" Margin="0,16,0,0" Click="Setting_Changed">Keep running next to the clock when I close the window</CheckBox>
             <CheckBox x:Name="AnimateBox" Margin="0,16,0,0" Click="Setting_Changed">Animate the background and logo</CheckBox>
+            <CheckBox x:Name="UpdatesBox" Margin="0,16,0,0" Click="Setting_Changed">Tell me about new versions</CheckBox>
+            <TextBlock x:Name="VersionText" Style="{StaticResource Hint}" Margin="26,4,0,0"/>
             <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,24,0,2">Keyboard shortcuts</TextBlock>
             <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8">They work in every program. Click a box and press the keys, for example Ctrl+Alt+S. Delete removes a shortcut.</TextBlock>
             <ItemsControl x:Name="HotkeyList" Focusable="False">
@@ -418,6 +478,7 @@
       <Border Grid.Row="2" Background="{DynamicResource Bar}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,2,0,0" Padding="4">
         <DockPanel>
           <Border DockPanel.Dock="Right" BorderThickness="2" Padding="8,0" BorderBrush="{DynamicResource Edge}"><TextBlock x:Name="Clock" VerticalAlignment="Center" Foreground="{DynamicResource BarText}"/></Border>
+          <Button x:Name="NewVersionButton" DockPanel.Dock="Right" Style="{StaticResource Main}" Padding="12,0" Margin="0,0,6,0" Visibility="Collapsed" Click="NewVersion_Click" ToolTip="Open the download page"/>
           <Button x:Name="UndoButton" Padding="12,0" Click="Undo_Click" ToolTip="Put the icons back to before the last change">Undo</Button>
           <Button x:Name="RefreshButton" Padding="12,0" Margin="6,0,0,0" Click="Refresh_Click" ToolTip="Read the desktop again">Refresh</Button>
           <TextBlock VerticalAlignment="Center" Margin="14,0,6,0" Foreground="{DynamicResource BarText}">Find</TextBlock>

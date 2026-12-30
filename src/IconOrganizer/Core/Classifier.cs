@@ -70,10 +70,13 @@ public static partial class Classifier
     static readonly string[] GameSchemes =
         ["com.epicgames.launcher://", "uplay://", "goggalaxy://", "battlenet://", "origin2://", "roblox", "heroic://", "playnite://", "amazon-games://"];
 
-    public static Classification Classify(AppInfo app, IReadOnlyDictionary<string, string>? overrides = null)
+    public static Classification Classify(AppInfo app, IReadOnlyDictionary<string, string>? overrides = null, IReadOnlyList<CustomGroup>? groups = null)
     {
-        if (overrides is not null && overrides.TryGetValue(app.Key, out var chosen) && Category.All.Any(c => c.Id == chosen))
+        if (overrides is not null && overrides.TryGetValue(app.Key, out var chosen) && (Category.BuiltIn.Any(c => c.Id == chosen) || groups?.Any(g => g.Id == chosen) == true))
             return new(chosen, "You chose this");
+        foreach (var group in groups ?? [])
+            foreach (var rule in group.Rules)
+                if (rule.Match(app) is { } found) return new(group.Id, $"Your rule: {rule.Describe(found)}");
         if (app.Key.StartsWith("::", StringComparison.Ordinal)) return new("system", "Windows desktop item");
         if (app.IsFolder) return new("folders", "Folder");
 

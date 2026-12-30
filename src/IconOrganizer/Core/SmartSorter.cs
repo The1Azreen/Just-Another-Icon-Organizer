@@ -42,10 +42,10 @@ public sealed class SortOptions
     public List<CategoryPref> Categories { get; set; } = [];
 
     /// <summary>Adds categories that are missing from saved data and drops unknown ones.</summary>
-    public void Normalize()
+    public void Normalize(IReadOnlyList<Category> all)
     {
-        Categories = Categories.Where(c => Category.All.Any(a => a.Id == c.Id)).DistinctBy(c => c.Id).ToList();
-        foreach (var c in Category.All.Where(a => Categories.All(p => p.Id != a.Id)))
+        Categories = Categories.Where(c => all.Any(a => a.Id == c.Id)).DistinctBy(c => c.Id).ToList();
+        foreach (var c in all.Where(a => Categories.All(p => p.Id != a.Id)))
             Categories.Add(new CategoryPref { Id = c.Id });
     }
 }
@@ -54,17 +54,18 @@ public sealed class SortOptions
 public static class SmartSorter
 {
     public static Placement Plan(DesktopSnapshot desktop, IReadOnlyDictionary<string, string> categoryByKey,
-        SortOptions options, DisplaySetup setup, Func<DesktopIcon, double>? weight = null)
+        SortOptions options, DisplaySetup setup, Func<DesktopIcon, double>? weight = null, Func<string, bool>? isPinned = null)
     {
         var targets = new Dictionary<string, Pt>(StringComparer.OrdinalIgnoreCase);
         var board = new Board(setup, desktop.Spacing, desktop.IconSize);
         if (board.Grids.Count == 0) return new Placement(targets, 0, 0, true);
 
         string CategoryOf(DesktopIcon i) => categoryByKey.GetValueOrDefault(i.Key, Category.Other);
+        bool Pinned(DesktopIcon i) => isPinned?.Invoke(i.Key) == true;
         var skipped = options.Categories.Where(c => c.Skip).Select(c => c.Id).ToHashSet();
-        foreach (var icon in desktop.Icons.Where(i => skipped.Contains(CategoryOf(i)))) board.TakeAt(icon.Pos);
+        foreach (var icon in desktop.Icons.Where(i => Pinned(i) || skipped.Contains(CategoryOf(i)))) board.TakeAt(icon.Pos);
 
-        var byCategory = desktop.Icons.ToLookup(CategoryOf);
+        var byCategory = desktop.Icons.Where(i => !Pinned(i)).ToLookup(CategoryOf);
         var overflow = new List<(DesktopIcon Icon, Grid Home)>();
         List<DesktopIcon> Ordered(string category) => byCategory[category]
             .OrderByDescending(i => weight?.Invoke(i) ?? 0).ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();

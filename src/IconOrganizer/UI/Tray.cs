@@ -9,7 +9,7 @@ sealed class Tray : IDisposable
 {
     readonly Forms.NotifyIcon _icon;
 
-    public Tray(Controller controller, Action open, Action launch, Action quit)
+    public Tray(Controller controller, Action open, Action launch, Action quit, Func<Release?> newer)
     {
         using var image = Application.GetResourceStream(new Uri("pack://application:,,,/JustAnotherIconOrganizer;component/Assets/app.ico"))!.Stream;
         var menu = new Forms.ContextMenuStrip();
@@ -18,6 +18,7 @@ sealed class Tray : IDisposable
             menu.Items.Clear();
             menu.Items.Add("Open", null, (_, _) => open());
             menu.Items.Add("Quick launcher", null, (_, _) => launch());
+            if (newer() is { } release) menu.Items.Add($"Get version {release.Version}", null, (_, _) => Updates.Open(release));
             menu.Items.Add(new Forms.ToolStripSeparator());
             foreach (var preset in controller.Data.Presets)
                 menu.Items.Add($"Apply {preset.Name.Replace("&", "&&")}", null, async (_, _) => await controller.ApplyPresetAsync(preset));

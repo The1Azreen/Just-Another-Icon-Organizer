@@ -11,14 +11,14 @@ sealed record PresetRow(Preset Preset, string Name, string Detail, string When);
 
 sealed record Place(string Name, string? ScreenId, bool Skip, bool OwnArea = false);
 
-sealed class GroupRow(CategoryPref pref, int count, List<Place> places, Action<GroupRow> changed)
+sealed class GroupRow(CategoryPref pref, Category category, int count, List<Place> places, Action<GroupRow> changed)
 {
     readonly List<Place> _places = pref.Area is null ? places : [new("Own area", null, false, true), .. places];
     Place _place = pref.Area is not null && !pref.Skip ? new("Own area", null, false, true)
         : places.FirstOrDefault(p => p.Skip == pref.Skip && (pref.Skip || p.ScreenId == pref.ScreenId)) ?? places[0];
     public CategoryPref Pref => pref;
-    public string Name => Category.Get(pref.Id).Name;
-    public Brush Color { get; } = DesktopMap.Frozen(Category.Get(pref.Id).Color);
+    public string Name => category.Name;
+    public Brush Color { get; } = DesktopMap.Frozen(category.Color);
     public int Count => count;
     public List<Place> Places => _places;
     public Place Place
@@ -37,8 +37,11 @@ sealed class GroupRow(CategoryPref pref, int count, List<Place> places, Action<G
 
 sealed record CategoryChoice(string Name, string? Id);
 
-sealed class IconRow(DesktopIcon icon, Classification kind, ImageSource? image, List<CategoryChoice> choices, Action<string, string?> changed)
+sealed class IconRow(DesktopIcon icon, Classification kind, ImageSource? image, bool pinned, List<CategoryChoice> choices, Action<string, string?> changed)
 {
+    public string Key => icon.Key;
+    public double PinOpacity => pinned ? 1 : 0.3;
+    public string PinHint => pinned ? "Pinned: sorting and presets leave it where it is. Click to let it go." : "Pin it where it is, so sorting and presets don't move it";
     readonly CategoryChoice _choice = choices.First(c => c.Id == kind.Category);
     public string Name => icon.Name;
     public string Reason => kind.Reason;
@@ -239,6 +242,47 @@ sealed class BoxRow(Category category, BoxStyle style, Action changed)
         }
     }
 }
+
+sealed record RuleKindChoice(string Name, RuleKind Kind, string Example);
+
+/// <summary>A rule of one of the user's own groups.</summary>
+sealed class RuleRow(GroupRule rule, Action changed, Action kindChanged)
+{
+    static readonly List<RuleKindChoice> All =
+    [
+        new("Name has", RuleKind.Name, "Part of the icon's name, such as Unity. Put commas between several."),
+        new("Is in folder", RuleKind.Folder, @"Where the program is, such as D:\Emulators. Folders inside it count too."),
+        new("Made by", RuleKind.Publisher, "The company in the program's details, such as Adobe."),
+        new("File type", RuleKind.FileType, "The ending of a file's name, such as pdf, docx."),
+        new("Web address has", RuleKind.Address, "Part of a web link, such as youtube.com."),
+    ];
+    public GroupRule Rule => rule;
+    public List<RuleKindChoice> Kinds => All;
+    public string Example => Kind.Example;
+    public Visibility FolderVisible => rule.Kind == RuleKind.Folder ? Visibility.Visible : Visibility.Collapsed;
+    public RuleKindChoice Kind
+    {
+        get => All.First(k => k.Kind == rule.Kind);
+        set
+        {
+            if (value is null || value.Kind == rule.Kind) return;
+            rule.Kind = value.Kind;
+            kindChanged();
+        }
+    }
+    public string Text
+    {
+        get => rule.Text;
+        set
+        {
+            if (value == rule.Text) return;
+            rule.Text = value;
+            changed();
+        }
+    }
+}
+
+sealed record GroupIconRow(string Name, string Reason, ImageSource? Image);
 
 /// <summary>One of the user's own theme colours.</summary>
 sealed class ColorRow(string key, string name, string color, Action<string, string> changed)

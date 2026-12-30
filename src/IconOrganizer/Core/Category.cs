@@ -4,8 +4,8 @@ public sealed record Category(string Id, string Name, string Color)
 {
     public const string Other = "other";
 
-    /// <summary>All categories, in the default sorting order.</summary>
-    public static readonly IReadOnlyList<Category> All =
+    /// <summary>The groups the app comes with, in the default sorting order. <see cref="AppData.AllGroups"/> has the user's own as well.</summary>
+    public static readonly IReadOnlyList<Category> BuiltIn =
     [
         new("system", "System & Hardware", "#8FA3FF"),
         new("internet", "Internet", "#6DE0F6"),
@@ -20,6 +20,4 @@ public sealed record Category(string Id, string Name, string Color)
         new("files", "Files", "#FFE3F7"),
         new(Other, "Everything else", "#9A93B8"),
     ];
-
-    public static Category Get(string id) => All.FirstOrDefault(c => c.Id == id) ?? All[^1];
 }

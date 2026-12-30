@@ -38,11 +38,13 @@ public partial class MainWindow
         KeepEditsButton.Visibility = !sorting && Selected is not null ? Visibility.Visible : Visibility.Collapsed;
         MoveEditsButton.Visibility = View == "now" ? Visibility.Visible : Visibility.Collapsed;
 
+        var groups = Data.AllGroups.ToDictionary(g => g.Id);
+        var other = Category.BuiltIn[^1];
         var icons = _controller.Desktop.Icons.Select(i =>
         {
-            var category = _controller.Kinds.TryGetValue(i.Key, out var k) ? Category.Get(k.Category) : Category.All[^1];
+            var category = _controller.Kinds.TryGetValue(i.Key, out var k) ? groups.GetValueOrDefault(k.Category, other) : other;
             return new MapIcon(i.Key, i.Name, plan.GetValueOrDefault(i.Key, i.Pos), _controller.Images.GetValueOrDefault(i.Key),
-                sorting ? DesktopMap.Frozen(category.Color) : null, sorting ? category.Name : "");
+                sorting ? DesktopMap.Frozen(category.Color) : null, sorting ? category.Name : "", _controller.IsPinned(i.Key));
         }).ToList();
         Map.Show(_controller.Setup, icons, _controller.Desktop.IconSize, sorting ? Areas() : []);
     }
@@ -55,7 +57,7 @@ public partial class MainWindow
         {
             if (board.GridOf(pref.Area!.ScreenId) is not { } grid || pref.Area.Cells(grid).ToList() is not { Count: > 0 } cells) continue;
             Box a = grid.CellBox(new(cells.Min(c => c.Col), cells.Min(c => c.Row))), b = grid.CellBox(new(cells.Max(c => c.Col), cells.Max(c => c.Row)));
-            var category = Category.Get(pref.Id);
+            var category = Data.GroupOf(pref.Id);
             result.Add(new(category.Name, new Box(a.X, a.Y, b.Right - a.X, b.Bottom - a.Y), DesktopMap.Frozen(category.Color)));
         }
         return result;
@@ -68,7 +70,13 @@ public partial class MainWindow
         var plan = Plan();
         var desktop = _controller.Desktop with { Icons = _controller.Desktop.Icons.Select(i => i with { Pos = plan.GetValueOrDefault(i.Key, i.Pos) }).ToList() };
         var result = desktop.Icons.ToDictionary(i => i.Key, i => i.Pos, StringComparer.OrdinalIgnoreCase);
-        foreach (var (moved, pos) in PlanEditor.Drop(desktop, key, at, _controller.Setup)) result[moved] = pos;
+        var moves = PlanEditor.Drop(desktop, key, at, _controller.Setup);
+        if (desktop.Icons.FirstOrDefault(i => moves.ContainsKey(i.Key) && _controller.IsPinned(i.Key)) is { } pinned)
+        {
+            Say($"\"{pinned.Name}\" is pinned. Right-click it to let it go first", false);
+            return;
+        }
+        foreach (var (moved, pos) in moves) result[moved] = pos;
         _edits = (View, _controller.Setup.Key, result);
         DrawMap();
     }
@@ -93,14 +101,14 @@ public partial class MainWindow
     {
         if (Map.Drawing) { StopDrawing(); return; }
         Map.Drawing = true;
-        AreaButton.Content = "Cancel drawing";
-        Say($"Drag a rectangle on the map for {Category.Get(_group).Name}", false);
+        AreaButton.Content = "Cancel";
+        Say($"Drag a rectangle on the map for {Data.GroupOf(_group).Name}", false);
     }
 
     void StopDrawing()
     {
         Map.Drawing = false;
-        AreaButton.Content = "Draw its area";
+        AreaButton.Content = "Draw area";
     }
 
     void SetArea(Pt a, Pt b)
@@ -113,7 +121,7 @@ public partial class MainWindow
         Fill();
         var room = pref.Area.Cells(grid).Count();
         var count = _controller.Kinds.Values.Count(k => k.Category == _group);
-        var name = Category.Get(_group).Name;
+        var name = Data.GroupOf(_group).Name;
         Say(count > room ? $"{name} has room for {room} there, the other {count - room} go elsewhere" : $"{name} has its own area now", false);
     }
 

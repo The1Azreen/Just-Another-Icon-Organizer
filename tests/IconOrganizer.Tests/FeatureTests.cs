@@ -9,7 +9,7 @@ public class FeatureTests
     static SortOptions Options(Action<SortOptions>? change = null)
     {
         var o = new SortOptions();
-        o.Normalize();
+        o.Normalize(Category.BuiltIn);
         change?.Invoke(o);
         return o;
     }

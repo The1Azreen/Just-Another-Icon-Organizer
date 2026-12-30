@@ -39,6 +39,7 @@ public class WindowTests
                 var window = new MainWindow(controller) { Left = -30000, ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual };
                 window.Show();
                 DragOnTheMap(window, controller);
+                EditAGroup(window, controller);
                 var launcher = new Launcher(controller) { Opacity = 0, ShowActivated = false };
                 launcher.Show();
                 launcher.UpdateLayout();
@@ -56,7 +57,7 @@ public class WindowTests
                 }
             }
             catch (Exception e) { error = e; }
-            finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+            finally { Remove(folder); }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
@@ -101,6 +102,35 @@ public class WindowTests
         var area = controller.Data.Sort.Categories.Single(c => c.Id == "system").Area!;
         Assert.Equal(Side.Id, area.ScreenId);
         Assert.InRange(area.X + area.W, 0.99, 1.01);
+    }
+
+    /// <summary>Makes a group with a rule, sees the icon join it, pins the icon and deletes the group again.</summary>
+    static void EditAGroup(MainWindow window, Controller controller)
+    {
+        void Click(string name) => ((System.Windows.Controls.Button)window.FindName(name)).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        var page = (UIElement)window.FindName("GroupPage");
+        Click("NewGroupButton");
+        window.UpdateLayout();
+        Assert.Equal(Visibility.Visible, page.Visibility);
+        var row = Assert.IsType<RuleRow>(((System.Windows.Controls.ItemsControl)window.FindName("RuleList")).Items[0]);
+        row.Text = "a";
+        ((System.Windows.Controls.TextBox)window.FindName("GroupNameBox")).Text = "Mine";
+        window.UpdateLayout();
+        var group = Assert.Single(controller.Data.Groups);
+        Assert.Equal("Mine", group.Name);
+        Assert.Single(((System.Windows.Controls.ListBox)window.FindName("GroupIcons")).Items);
+        Click("AddRuleButton");
+        Assert.Equal(2, group.Rules.Count);
+        Click("GroupDoneButton");
+        Assert.Equal(Visibility.Collapsed, page.Visibility);
+        Assert.Equal("Mine", ((System.Windows.Controls.HeaderedContentControl)window.FindName("IconsPanel")).Header);
+        Click("EditGroupButton");
+        Click("DeleteGroupButton");
+        Assert.Single(controller.Data.Groups);  // asks first
+        Click("DeleteGroupButton");
+        Assert.Empty(controller.Data.Groups);
+        Assert.Equal(Visibility.Collapsed, page.Visibility);
+        window.ShowRelease(new(new(9, 0, 0), ""));
     }
 
     [Theory]

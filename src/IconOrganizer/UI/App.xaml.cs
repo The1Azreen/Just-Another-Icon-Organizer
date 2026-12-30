@@ -15,6 +15,8 @@ public partial class App : Application
     SetupPrompt? _prompt;
     DesktopBoxes? _boxes;
     Launcher? _launcher;
+    Release? _release;
+    DateTime _lookAt = DateTime.UtcNow.AddSeconds(20);
 
     /// <summary>Written out because the Main that WPF generates can go missing when a build reuses files from a publish.</summary>
     [STAThread]
@@ -62,6 +64,12 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        if (command?.Name == "quit")
+        {
+            Remote.Print("The app isn't running");
+            Shutdown();
+            return;
+        }
         if (command is not null && command.Name != "launch")
         {
             _ = RunOnceAsync(command, folder);
@@ -81,7 +89,7 @@ public partial class App : Application
         _window.CloseRequested += Quit;
         MainWindow = _window;
         _window.LaunchRequested += OpenLauncher;
-        _tray = new Tray(_controller, _window.Open, OpenLauncher, Quit);
+        _tray = new Tray(_controller, _window.Open, OpenLauncher, Quit, () => _release);
         _controller.Asked += q =>
         {
             _prompt?.Withdraw();
@@ -98,6 +106,7 @@ public partial class App : Application
         timer.Tick += async (_, _) =>
         {
             _window.CheckTheme();
+            _ = LookForUpdateAsync();
             await _controller.TickAsync();
         };
 
@@ -113,6 +122,11 @@ public partial class App : Application
         if (command is not null) OpenLauncher();
         _ = Remote.ListenAsync(async c =>
         {
+            if (c.Name == "quit")
+            {
+                _ = Task.Delay(300).ContinueWith(_ => Dispatcher.BeginInvoke(Quit));  // after the answer
+                return (true, "Closing");
+            }
             if (c.Name != "launch") return await _controller.RunAsync(c);
             OpenLauncher();
             return (true, "");
@@ -134,6 +148,14 @@ public partial class App : Application
         catch (Exception e) { result = (false, e.Message); }
         Remote.Print(result.Text);
         Shutdown(result.Ok ? 0 : 1);
+    }
+
+    async Task LookForUpdateAsync()
+    {
+        if (DateTime.UtcNow < _lookAt || !_controller!.Data.CheckUpdates || _release is not null) return;
+        _lookAt = DateTime.UtcNow.AddDays(1);
+        _release = await Updates.FindAsync();
+        if (_release is not null) _window!.ShowRelease(_release);
     }
 
     void OpenLauncher()

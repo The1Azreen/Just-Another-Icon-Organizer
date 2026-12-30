@@ -30,7 +30,7 @@ public sealed partial class Controller
     }
 
     public List<GroupBox> FindBoxes(DesktopSnapshot desktop) => !Data.ShowBoxes ? []
-        : GroupBoxes.Find(desktop, CategoryOf, Data.Sort, Setup).Where(b => !Data.Boxes.Hidden.Contains(b.Category)).ToList();
+        : GroupBoxes.Find(desktop, CategoryOf, Data.Sort, Setup, Data.AllGroups).Where(b => !Data.Boxes.Hidden.Contains(b.Category)).ToList();
 
     public string? CategoryOf(string key) => Kinds.GetValueOrDefault(key)?.Category;
 
@@ -39,7 +39,8 @@ public sealed partial class Controller
     {
         var keys = box.Icons(Desktop, CategoryOf);
         if (keys.Any(IsRolled)) await UnrollAsync(keys);
-        else await RollAsync(keys);
+        else if (keys.All(IsPinned)) Said?.Invoke("Those icons are pinned, so they stay", false);
+        else await RollAsync(keys.Where(k => !IsPinned(k)).ToList());
     }
 
     async Task RollAsync(List<string> keys)

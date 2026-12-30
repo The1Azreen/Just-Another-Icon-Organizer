@@ -333,7 +333,7 @@ public partial class MainWindow
         BoxFillBox.SelectedItem = Pick(BoxFillBox, Data.Boxes.Fill.ToString(System.Globalization.CultureInfo.InvariantCulture));
         BoxLabelBox.SelectedIndex = (int)Data.Boxes.Label;
         if (!BoxGroups.IsKeyboardFocusWithin)
-            BoxGroups.ItemsSource = Category.All.Where(c => c.Id != Category.Other).Select(c => new BoxRow(c, Data.Boxes, BoxesChanged)).ToList();
+            BoxGroups.ItemsSource = Data.AllGroups.Where(c => c.Id != Category.Other).Select(c => new BoxRow(c, Data.Boxes, BoxesChanged)).ToList();
     }
 
     void Box_Changed(object s, RoutedEventArgs e)
@@ -364,7 +364,7 @@ public partial class MainWindow
 
     Part? ApplyPart => (ApplyPartBox.SelectedItem as PartChoice)?.Part;
 
-    string NameOf(Part part) => part.Group is { } group ? Category.Get(group).Name
+    string NameOf(Part part) => part.Group is { } group ? Data.AllGroups.FirstOrDefault(g => g.Id == group)?.Name ?? "A deleted group"
         : Data.Setups.SelectMany(s => s.Setup.Screens).Concat(Data.Presets.SelectMany(p => p.Layout.Setup.Screens)).FirstOrDefault(s => s.Id == part.ScreenId)?.Name ?? "One screen";
 
     void FillParts()
@@ -374,7 +374,7 @@ public partial class MainWindow
             var selected = (box.SelectedItem as PartChoice)?.Part;
             List<PartChoice> choices = [new(everything, null)];
             if (screens.ToList() is { Count: > 1 } several) choices.AddRange(several.Select(s => new PartChoice($"Only {s.Name}", new Part(null, s.Id))));
-            choices.AddRange(Category.All.Where(c => c.Id != Category.Other).Select(c => new PartChoice($"Only {c.Name}", new Part(c.Id, null))));
+            choices.AddRange(Data.AllGroups.Where(c => c.Id != Category.Other).Select(c => new PartChoice($"Only {c.Name}", new Part(c.Id, null))));
             box.ItemsSource = choices;
             box.SelectedItem = choices.FirstOrDefault(c => c.Part == selected) ?? choices[0];
         }

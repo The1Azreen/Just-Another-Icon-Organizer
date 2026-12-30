@@ -54,6 +54,10 @@ public sealed class AppData
     public SortOptions Sort { get; set; } = new();
     /// <summary>Categories the user picked by hand, by icon key.</summary>
     public Dictionary<string, string> Overrides { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Groups the user made.</summary>
+    public List<CustomGroup> Groups { get; set; } = [];
+    /// <summary>Icons that sorting and presets leave where they are, by key.</summary>
+    public HashSet<string> Pinned { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<Trigger> Triggers { get; set; } = [];
     /// <summary>Keyboard shortcuts by action: "sort", "undo", "open" or "preset:" and the preset's id.</summary>
     public Dictionary<string, string> Hotkeys { get; set; } = [];
@@ -70,8 +74,14 @@ public sealed class AppData
     public TimeOnly NightFrom { get; set; } = new(19, 0);
     public TimeOnly NightTo { get; set; } = new(7, 0);
     public string Theme { get; set; } = "";
+    /// <summary>Ask GitHub once a day whether there is a newer version.</summary>
+    public bool CheckUpdates { get; set; } = true;
     /// <summary>Layouts from before each change, newest last.</summary>
     public List<Layout> Undo { get; set; } = [];
+
+    /// <summary>The user's own groups first, then those the app comes with.</summary>
+    [JsonIgnore] public IReadOnlyList<Category> AllGroups => [.. Groups.Select(g => new Category(g.Id, g.Name, g.Color)), .. Category.BuiltIn];
+    public Category GroupOf(string? id) => AllGroups.FirstOrDefault(c => c.Id == id) ?? Category.BuiltIn[^1];
 
     public Preset? PresetById(string? id) => Presets.FirstOrDefault(p => p.Id == id);
     public SetupProfile? SetupByKey(string key) => Setups.FirstOrDefault(s => s.Key == key);
@@ -103,7 +113,8 @@ public sealed class Store(string folder)
         data ??= Read(Backup) ?? new AppData();
         data.Overrides = new Dictionary<string, string>(data.Overrides, StringComparer.OrdinalIgnoreCase);
         data.Rolled.Home = new Dictionary<string, Pt>(data.Rolled.Home, StringComparer.OrdinalIgnoreCase);
-        data.Sort.Normalize();
+        data.Pinned = new HashSet<string>(data.Pinned, StringComparer.OrdinalIgnoreCase);
+        data.Sort.Normalize(data.AllGroups);
         return data;
     }
 

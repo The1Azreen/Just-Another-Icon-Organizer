@@ -56,7 +56,7 @@ sealed class DesktopBoxes : IDisposable
     {
         var boxes = (DesktopLayer.IconsVisible ? _controller.FindBoxes(desktop) : [])
             .Select(b => (Box: b, Rolled: b.Icons(desktop, _controller.CategoryOf).Any(_controller.IsRolled))).ToList();
-        var state = $"{string.Join("|", boxes)}/{Style.Fill}/{Style.Color}/{Style.Label}/{string.Join(",", Themes.Current.Colors.Values)}";
+        var state = $"{string.Join("|", boxes.Select(b => (b, _controller.Data.GroupOf(b.Box.Category))))}/{Style.Fill}/{Style.Color}/{Style.Label}/{string.Join(",", Themes.Current.Colors.Values)}";
         if (state == _drawn) return;
         _drawn = state;
 
@@ -85,7 +85,7 @@ sealed class DesktopBoxes : IDisposable
 
     Brush Color(GroupBox box) => Style.Color switch
     {
-        "" => DesktopMap.Frozen(Category.Get(box.Category).Color),
+        "" => DesktopMap.Frozen(_controller.Data.GroupOf(box.Category).Color),
         "accent" => Resource("Pink"),
         var color => Themes.TryParse(color, out var c) ? new SolidColorBrush(c) : Brushes.White,
     };
@@ -103,7 +103,7 @@ sealed class DesktopBoxes : IDisposable
     {
         var scale = Scale(box);
         var font = new Typeface((FontFamily)Application.Current.FindResource("PixelBold"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-        var text = new FormattedText(Category.Get(box.Category).Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, font, 12, Resource("TitleText"), scale)
+        var text = new FormattedText(_controller.Data.GroupOf(box.Category).Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, font, 12, Resource("TitleText"), scale)
             { MaxTextWidth = Math.Max(10, box.Bounds.W / scale - 28), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
         int w = (int)Math.Ceiling((text.Width + 24) * scale), h = (int)Math.Ceiling((text.Height + 4) * scale), edge = (int)scale;
         var b = box.Bounds;
