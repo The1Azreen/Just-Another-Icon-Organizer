@@ -339,6 +339,9 @@ public partial class MainWindow
         BoxesBox.IsChecked = Data.ShowBoxes;
         BoxOptions.IsEnabled = Data.ShowBoxes;
         BoxOptions.Opacity = Data.ShowBoxes ? 1 : 0.5;
+        BoxLookBox.SelectedIndex = (int)Data.Boxes.Look;
+        // The theme brings its own colours.
+        BoxColorText.Visibility = BoxColorBox.Visibility = Data.Boxes.Look == BoxLook.Plain ? Visibility.Visible : Visibility.Collapsed;
         BoxColorBox.SelectedItem = Pick(BoxColorBox, Data.Boxes.Color);
         BoxPickItem.Content = BoxColorBox.SelectedItem == BoxPickItem ? $"Your own: {Data.Boxes.Color}" : "Pick a colour...";
         BoxFillBox.SelectedItem = Pick(BoxFillBox, Data.Boxes.Fill.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -353,6 +356,7 @@ public partial class MainWindow
         if (_filling) return;
         Data.ShowBoxes = BoxesBox.IsChecked == true;
         Data.Boxes.Fill = double.Parse((string)((ComboBoxItem)BoxFillBox.SelectedItem).Tag, System.Globalization.CultureInfo.InvariantCulture);
+        Data.Boxes.Look = (BoxLook)BoxLookBox.SelectedIndex;
         Data.Boxes.OpenOnHover = HoverBox.IsChecked == true;
         Data.Boxes.Label = (BoxLabel)BoxLabelBox.SelectedIndex;
         var color = (string)((ComboBoxItem)BoxColorBox.SelectedItem).Tag;

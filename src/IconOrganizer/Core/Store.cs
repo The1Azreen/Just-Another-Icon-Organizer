@@ -17,11 +17,14 @@ public sealed record Part(string? Group, string? ScreenId);
 
 public enum BoxLabel { BottomLeft, BottomRight, TopLeft, TopRight, None }
 
+public enum BoxLook { Theme, Plain }
+
 /// <summary>How the boxes on the desktop look.</summary>
 public sealed class BoxStyle
 {
+    public BoxLook Look { get; set; }
     public double Fill { get; set; } = 0.12;
-    /// <summary>Empty for the group's own colour, "accent" for the theme's, or a colour such as "#FFFFFF".</summary>
+    /// <summary>Only for the plain look. Empty for the group's own colour, "accent" for the theme's, or a colour such as "#FFFFFF".</summary>
     public string Color { get; set; } = "";
     public BoxLabel Label { get; set; }
     /// <summary>Resting the mouse on the label of a rolled up group opens it for as long as the mouse stays there.</summary>

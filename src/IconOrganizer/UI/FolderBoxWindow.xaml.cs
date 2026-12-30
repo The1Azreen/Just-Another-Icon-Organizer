@@ -75,7 +75,7 @@ public partial class FolderBoxWindow : Window
     {
         if (_box.Bounds(_controller.Setup) is not { } b) return;
         var scale = (_controller.Setup.Screens.FirstOrDefault(s => s.Id == _box.Place.ScreenId)?.Dpi ?? 96) / 96.0;
-        MoveTo(_box.RolledUp ? b with { H = (int)Math.Ceiling(30 * scale) } : b);
+        MoveTo(_box.RolledUp ? b with { H = (int)Math.Ceiling(38 * scale) } : b);
     }
 
     void MoveTo(Box b)

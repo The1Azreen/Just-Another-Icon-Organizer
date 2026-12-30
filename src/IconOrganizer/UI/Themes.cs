@@ -95,7 +95,7 @@ public static class Themes
     static double Light(string color) => Parse(color) is var c ? (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255 : 0;
     static string Contrast(string color) => Light(color) > 0.5 ? "#141414" : "#FFFFFF";
 
-    static string Mix(string a, string b, double share)
+    public static string Mix(string a, string b, double share)
     {
         Color x = Parse(a), y = Parse(b);
         byte M(byte p, byte q) => (byte)Math.Round(p + (q - p) * share);

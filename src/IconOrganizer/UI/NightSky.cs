@@ -26,9 +26,29 @@ public sealed class NightSky : Grid
         Children.Clear();
         _moves.Clear();
         var theme = Themes.Current;
+        Background = Sky(theme);
+        foreach (var tile in Tiles(theme))
+        {
+            var move = tile.Moves > 0 ? new TranslateTransform() : null;
+            if (move is not null) _moves.Add((move, tile.H * tile.Moves));
+            Children.Add(new System.Windows.Shapes.Rectangle { Fill = Fill(tile, move) });
+        }
+        Animate(_on);
+    }
+
+    /// <summary>A drawing that repeats, and how many times its height it moves in 40 seconds.</summary>
+    internal readonly record struct Tile(double W, double H, Drawing Drawing, int Moves = 0);
+
+    internal static Brush Sky(Theme theme)
+    {
         var sky = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) };
         for (var i = 0; i < theme.Sky.Length; i++) sky.GradientStops.Add(new(Themes.Parse(theme.Sky[i]), (double)i / (theme.Sky.Length - 1)));
-        Background = sky;
+        return sky;
+    }
+
+    /// <summary>What a theme has in front of its sky.</summary>
+    internal static IEnumerable<Tile> Tiles(Theme theme)
+    {
         Brush Mark(int i) => DesktopMap.Frozen(theme.Marks[i]);
         switch (theme.Backdrop)
         {
@@ -36,42 +56,35 @@ public sealed class NightSky : Grid
                 for (var i = 0; i < Layers.Length; i++)
                 {
                     var l = Layers[i];
-                    var move = new TranslateTransform();
-                    AddTiles(l.W, l.H, move, new GeometryDrawing(Mark(i), null, new RectangleGeometry(new Rect(l.X - l.R, l.Y - l.R, l.R * 2, l.R * 2))));
-                    _moves.Add((move, l.H * l.Tiles));
+                    yield return new(l.W, l.H, new GeometryDrawing(Mark(i), null, new RectangleGeometry(new Rect(l.X - l.R, l.Y - l.R, l.R * 2, l.R * 2))), l.Tiles);
                 }
                 break;
             case Backdrop.Curtain:
                 var folds = new LinearGradientBrush([new(Themes.Parse(theme.Marks[1]), 0), new(Themes.Parse(theme.Marks[0]), 0.45), new(Themes.Parse(theme.Marks[1]), 1)], 0) { Opacity = 0.6 };
-                AddTiles(92, 92, null, new GeometryDrawing(folds, null, new RectangleGeometry(new Rect(0, 0, 92, 92))));
+                yield return new(92, 92, new GeometryDrawing(folds, null, new RectangleGeometry(new Rect(0, 0, 92, 92))));
                 break;
             case Backdrop.Stripes:
-                AddTiles(56, 56, null,
-                    new GeometryDrawing(Mark(1), null, Geometry.Parse("M0,28 L28,0 H56 L0,56 Z M28,56 L56,28 V56 Z")));
+                yield return new(56, 56, new GeometryDrawing(Mark(1), null, Geometry.Parse("M0,28 L28,0 H56 L0,56 Z M28,56 L56,28 V56 Z")));
                 break;
             case Backdrop.Dots:
-                AddTiles(18, 18, null, new GeometryDrawing(Mark(0), null, new GeometryGroup
+                yield return new(18, 18, new GeometryDrawing(Mark(0), null, new GeometryGroup
                     { Children = { new EllipseGeometry(new Point(4.5, 4.5), 3.4, 3.4), new EllipseGeometry(new Point(13.5, 13.5), 3.4, 3.4) } }));
                 break;
             case Backdrop.Grid:
-                AddTiles(48, 48, null, new GeometryDrawing(Mark(0), null, Geometry.Parse("M0,0 H48 V1 H1 V48 H0 Z")));
+                yield return new(48, 48, new GeometryDrawing(Mark(0), null, Geometry.Parse("M0,0 H48 V1 H1 V48 H0 Z")));
                 break;
         }
-        Animate(_on);
     }
 
-    void AddTiles(double w, double h, Transform? move, Drawing tile)
+    internal static Brush Fill(Tile tile, Transform? move = null)
     {
-        tile.Freeze();
-        Children.Add(new System.Windows.Shapes.Rectangle
+        tile.Drawing.Freeze();
+        return new DrawingBrush(tile.Drawing)
         {
-            Fill = new DrawingBrush(tile)
-            {
-                TileMode = TileMode.Tile, Stretch = Stretch.None, Transform = move ?? Transform.Identity,
-                Viewport = new Rect(0, 0, w, h), ViewportUnits = BrushMappingMode.Absolute,
-                Viewbox = new Rect(0, 0, w, h), ViewboxUnits = BrushMappingMode.Absolute,
-            },
-        });
+            TileMode = TileMode.Tile, Stretch = Stretch.None, Transform = move ?? Transform.Identity,
+            Viewport = new Rect(0, 0, tile.W, tile.H), ViewportUnits = BrushMappingMode.Absolute,
+            Viewbox = new Rect(0, 0, tile.W, tile.H), ViewboxUnits = BrushMappingMode.Absolute,
+        };
     }
 
     public void Animate(bool on)

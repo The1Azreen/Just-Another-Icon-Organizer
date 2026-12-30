@@ -34,7 +34,7 @@ Uninstalling keeps your presets and settings in `%APPDATA%\JustAnotherIconOrgani
 - **Tidy loose files.** Lists old screenshots, installers, documents and other files on the desktop, with the folder each could go to. Your own groups can have a folder of their own. You choose what moves, nothing is replaced, and you can put the files back.
 - **Desktop pages.** Show only some groups at a time, such as Work or Games, and flip between pages with a keyboard shortcut, the menu next to the clock or the quick launcher. Icons keep their places, and pinned icons are on every page.
 - **Folder boxes.** Show what is in a folder, such as Downloads, in a box on the desktop. Open files from it, drag files in and out, and roll it up by clicking its title.
-- **Boxes around groups.** Optional labelled boxes around each group, drawn on the desktop itself. Click a box's label to roll the group up and hide its icons, and again to bring them back. Drag the label to move the whole group; other icons make room. A rolled up group can also open while the mouse rests on it. You choose the colour, how see-through the boxes are, where the label goes and which groups get one.
+- **Boxes around groups.** Optional labelled boxes around each group, drawn on the desktop itself. Click a box's label to roll the group up and hide its icons, and again to bring them back. Drag the label to move the whole group; other icons make room. A rolled up group can also open while the mouse rests on it. The boxes match the theme, or are plain in a colour you choose. You also choose how see-through they are, where the label goes and which groups get one.
 - **Hide every icon.** With a keyboard shortcut, or by double-clicking an empty spot of the desktop if you turn that on.
 - **Quick launcher.** Press a keyboard shortcut, type part of a name and press Enter. It finds your desktop icons, the programs in the Start menu, and your presets and pages. It also does sums: type `12*(3+4)`, and Enter copies the answer.
 - **Keyboard shortcuts** for sorting, undo, the quick launcher, opening the window, hiding icons, and each preset and page. Choose them in Settings.
@@ -82,6 +82,10 @@ These show a made-up desktop with sample icons.
 **Boxes around groups**, with their look and the groups that get one:
 
 ![The Desktop page with the options for group boxes](docs/screenshots/boxes.png)
+
+The boxes match the theme. Here are NieR, Night sky, Persona 5 and Persona 4:
+
+![Four boxes with the same icons, each in the look of a theme](docs/screenshots/box-themes.png)
 
 **The quick launcher:**
 

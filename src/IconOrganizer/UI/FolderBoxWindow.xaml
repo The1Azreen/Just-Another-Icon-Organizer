@@ -4,9 +4,9 @@
         Title="Folder box" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False" Focusable="False" WindowStartupLocation="Manual"
         FontFamily="{StaticResource Pixel}" FontSize="15" Foreground="{DynamicResource Gold}" Background="{DynamicResource Ink}" UseLayoutRounding="True" SnapsToDevicePixels="True"
         AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop">
-  <Border BorderBrush="{DynamicResource Frame}" BorderThickness="2">
+  <Border BorderBrush="{DynamicResource Frame}" BorderThickness="2" Background="{DynamicResource Panel}" Padding="3">
     <DockPanel>
-      <Border DockPanel.Dock="Top" x:Name="Head" Height="26" Background="{DynamicResource Title}" Cursor="Hand"
+      <Border DockPanel.Dock="Top" x:Name="Head" Height="28" BorderBrush="{DynamicResource Frame}" BorderThickness="1.5" Background="{DynamicResource Title}" Cursor="Hand"
               MouseLeftButtonDown="Head_Down" MouseMove="Head_Move" MouseLeftButtonUp="Head_Up" LostMouseCapture="Head_Lost" ToolTip="Click to roll up or open, drag to move">
         <Border.ContextMenu>
           <ContextMenu Opened="Menu_Opened">
@@ -16,12 +16,13 @@
           </ContextMenu>
         </Border.ContextMenu>
         <DockPanel Margin="8,0">
-          <Path x:Name="Arrow" DockPanel.Dock="Left" Width="10" Fill="{DynamicResource Pink}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+          <Path x:Name="Arrow" DockPanel.Dock="Left" Width="10" Fill="{DynamicResource TitleText}" VerticalAlignment="Center" Margin="0,0,7,0"/>
           <TextBlock x:Name="CountText" DockPanel.Dock="Right" Foreground="{DynamicResource TitleText}" Opacity="0.7" VerticalAlignment="Center" Margin="8,0,0,0"/>
           <TextBlock x:Name="TitleText" FontFamily="{StaticResource PixelBold}" Foreground="{DynamicResource TitleText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
       </Border>
-      <Grid x:Name="Body">
+      <Border x:Name="Body" Margin="0,3,0,0" BorderBrush="{DynamicResource Frame}" BorderThickness="1.5" Background="{DynamicResource Ink}">
+      <Grid>
         <TextBlock x:Name="Note" Style="{StaticResource Hint}" Margin="12" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"/>
         <ListBox x:Name="Tiles" Focusable="False" Padding="4" ScrollViewer.CanContentScroll="False" MouseDoubleClick="Tiles_DoubleClick"
                  PreviewMouseLeftButtonDown="Tiles_Down" PreviewMouseMove="Tiles_Move">
@@ -62,6 +63,7 @@
         <Path x:Name="Grip" Data="M12,0 V12 H0 Z" Fill="{DynamicResource Frame}" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE"
               MouseLeftButtonDown="Grip_Down" MouseMove="Head_Move" MouseLeftButtonUp="Head_Up" LostMouseCapture="Head_Lost"/>
       </Grid>
+      </Border>
     </DockPanel>
   </Border>
 </Window>

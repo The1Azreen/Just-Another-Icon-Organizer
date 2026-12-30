@@ -438,17 +438,21 @@
             <CheckBox x:Name="HoverBox" Margin="0,16,0,0" Click="Box_Changed">Open a rolled up group while the mouse rests on it</CheckBox>
             <Grid Margin="0,20,0,0">
               <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition Width="300"/></Grid.ColumnDefinitions>
-              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-              <TextBlock VerticalAlignment="Center">Colour</TextBlock>
-              <ComboBox Grid.Column="1" x:Name="BoxColorBox" Margin="0,0,0,8" SelectionChanged="Box_Changed" AutomationProperties.Name="Box colour">
+              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+              <TextBlock VerticalAlignment="Center">Style</TextBlock>
+              <ComboBox Grid.Column="1" x:Name="BoxLookBox" Margin="0,0,0,8" SelectionChanged="Box_Changed" AutomationProperties.Name="Box style">
+                <ComboBoxItem>Match the theme</ComboBoxItem><ComboBoxItem>Simple</ComboBoxItem>
+              </ComboBox>
+              <TextBlock x:Name="BoxColorText" Grid.Row="1" VerticalAlignment="Center">Colour</TextBlock>
+              <ComboBox Grid.Row="1" Grid.Column="1" x:Name="BoxColorBox" Margin="0,0,0,8" SelectionChanged="Box_Changed" AutomationProperties.Name="Box colour">
                 <ComboBoxItem Tag="">Each group's own</ComboBoxItem><ComboBoxItem Tag="accent">The theme's</ComboBoxItem><ComboBoxItem Tag="#FFFFFF">White</ComboBoxItem><ComboBoxItem Tag="#101010">Black</ComboBoxItem><ComboBoxItem x:Name="BoxPickItem" Tag="pick">Pick a colour...</ComboBoxItem>
               </ComboBox>
-              <TextBlock Grid.Row="1" VerticalAlignment="Center">Inside</TextBlock>
-              <ComboBox Grid.Row="1" Grid.Column="1" x:Name="BoxFillBox" Margin="0,0,0,8" SelectionChanged="Box_Changed" AutomationProperties.Name="Box transparency">
+              <TextBlock Grid.Row="2" VerticalAlignment="Center">Inside</TextBlock>
+              <ComboBox Grid.Row="2" Grid.Column="1" x:Name="BoxFillBox" Margin="0,0,0,8" SelectionChanged="Box_Changed" AutomationProperties.Name="Box transparency">
                 <ComboBoxItem Tag="0">Clear</ComboBoxItem><ComboBoxItem Tag="0.12">Light</ComboBoxItem><ComboBoxItem Tag="0.25">Medium</ComboBoxItem><ComboBoxItem Tag="0.45">Strong</ComboBoxItem>
               </ComboBox>
-              <TextBlock Grid.Row="2" VerticalAlignment="Center">Label</TextBlock>
-              <ComboBox Grid.Row="2" Grid.Column="1" x:Name="BoxLabelBox" SelectionChanged="Box_Changed" AutomationProperties.Name="Label position">
+              <TextBlock Grid.Row="3" VerticalAlignment="Center">Label</TextBlock>
+              <ComboBox Grid.Row="3" Grid.Column="1" x:Name="BoxLabelBox" SelectionChanged="Box_Changed" AutomationProperties.Name="Label position">
                 <ComboBoxItem>Bottom left</ComboBoxItem><ComboBoxItem>Bottom right</ComboBoxItem><ComboBoxItem>Top left (can touch icons)</ComboBoxItem><ComboBoxItem>Top right (can touch icons)</ComboBoxItem><ComboBoxItem>None (no rolling up)</ComboBoxItem>
               </ComboBox>
             </Grid>

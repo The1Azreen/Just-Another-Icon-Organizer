@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using IconOrganizer.UI;
 using Trigger = IconOrganizer.Core.Trigger;
 using static IconOrganizer.Tests.TestData;
@@ -8,6 +9,29 @@ namespace IconOrganizer.Tests;
 
 public class WindowTests
 {
+    static void DrawBoxes(Theme theme)
+    {
+        static Color At(System.Windows.Media.Imaging.BitmapSource picture, int x, int y)
+        {
+            var p = new byte[4];
+            picture.CopyPixels(new Int32Rect(x, y, 1, 1), p, 4, 0);
+            return Color.FromArgb(p[3], p[2], p[1], p[0]);
+        }
+        var games = Category.BuiltIn.First(c => c.Id == "games");
+        var frame = BoxArt.Frame(new BoxStyle(), games, 400, 300, 2);
+        Assert.Equal((400, 300), (frame.PixelWidth, frame.PixelHeight));
+        Assert.Equal(Themes.Parse(theme.Colors["Frame"]), At(frame, 200, 1));
+        Assert.Equal(Themes.Parse(theme.Colors["Panel"]), At(frame, 200, 5));
+        for (var x = 10; x < 390; x += 7) Assert.InRange(At(frame, x, 150).A, 1, 110);  // the icons under it can be seen
+        Assert.Equal(0, At(BoxArt.Frame(new BoxStyle { Fill = 0 }, games, 400, 300, 2), 200, 150).A);
+        Assert.Equal(Themes.Parse(games.Color), At(BoxArt.Frame(new BoxStyle { Look = BoxLook.Plain }, games, 400, 300, 2), 200, 4));
+        foreach (var look in Enum.GetValues<BoxLook>())
+        {
+            Assert.InRange(BoxArt.Label(new BoxStyle { Look = look }, games, true, 150, 2).PixelWidth, 60, 150);
+            BoxArt.Frame(new BoxStyle { Look = look }, games, 8, 8, 2);  // too small for a frame
+        }
+    }
+
     /// <summary>Loads the real XAML, because mistakes in it only show up when a window is created.</summary>
     [Fact]
     public void Windows_can_be_created()
@@ -56,6 +80,7 @@ public class WindowTests
                     // Every theme must bring its own value for every colour.
                     Assert.Equal(Themes.All[0].Colors.Keys.Order(), theme.Colors.Keys.Order());
                     Themes.Apply(theme.Id);
+                    DrawBoxes(theme);
                     foreach (var page in new[] { "NavPresets", "NavSort", "NavScreens", "NavAuto", "NavClean", "NavBoxes", "NavSettings" })
                     {
                         ((System.Windows.Controls.RadioButton)window.FindName(page)).IsChecked = true;
