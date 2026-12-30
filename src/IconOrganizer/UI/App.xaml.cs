@@ -45,11 +45,11 @@ public partial class App : Application
         _tray = new Tray(_controller, _window.Open, Quit);
         _controller.Asked += q =>
         {
-            _prompt?.Close();
+            _prompt?.Withdraw();
             _prompt = new SetupPrompt(_controller, q);
             _prompt.Show();
         };
-        _controller.QuestionWithdrawn += () => { _prompt?.Close(); _prompt = null; };
+        _controller.QuestionWithdrawn += () => { _prompt?.Withdraw(); _prompt = null; };
 
         ThreadPool.RegisterWaitForSingleObject(showSignal, (_, _) => Dispatcher.BeginInvoke(_window.Open), null, -1, false);
 
@@ -61,8 +61,15 @@ public partial class App : Application
         _ = _controller.RefreshAsync();
     }
 
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        _prompt?.Withdraw();  // signing out isn't an answer; ask again next time
+        base.OnSessionEnding(e);
+    }
+
     void Quit()
     {
+        _prompt?.Withdraw();
         _tray?.Dispose();
         _controller?.Save();
         _controller?.Dispose();

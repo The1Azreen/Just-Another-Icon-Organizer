@@ -14,6 +14,52 @@ public sealed class SetupProfile
     /// <summary>Where the icons were the last time these screens were connected.</summary>
     public Layout? Last { get; set; }
     public DateTime LastSeen { get; set; }
+    /// <summary>Earlier layouts, newest last.</summary>
+    public List<Layout> History { get; set; } = [];
+    /// <summary>Icons that left the desktop and where they were, in case they come back.</summary>
+    public List<GoneIcon> Gone { get; set; } = [];
+    /// <summary>
+    /// These screens came back, but their icons haven't been dealt with yet. It is saved, so quitting
+    /// before answering the question doesn't turn the shuffled icons into the remembered layout.
+    /// </summary>
+    public bool Unsettled { get; set; }
+
+    const int MaxHistory = 10, MaxGone = 100, BigChange = 3;
+    static readonly TimeSpan LongLived = TimeSpan.FromMinutes(10), KeepGone = TimeSpan.FromDays(90);
+
+    /// <summary>Makes a layout the remembered one and keeps what it replaces.</summary>
+    public void Record(Layout layout)
+    {
+        if (Last is { } old)
+        {
+            var now = layout.Icons.ToDictionary(i => i.Key, i => i.Pos, StringComparer.OrdinalIgnoreCase);
+            var changed = old.Icons.Count(i => !now.TryGetValue(i.Key, out var p) || p != i.Pos);
+            // Dragging a few icons around in one go shouldn't push every good layout out of the history.
+            if (changed >= BigChange || layout.SavedAt - old.SavedAt >= LongLived)
+            {
+                History.RemoveAll(h => h.SamePositions(old));
+                History.Add(old);
+                if (History.Count > MaxHistory) History.RemoveAt(0);
+            }
+            var left = old.Icons.Where(i => !now.ContainsKey(i.Key)).Select(i => new GoneIcon(i, layout.SavedAt)).ToList();
+            Gone.RemoveAll(g => now.ContainsKey(g.Icon.Key) || left.Any(l => l.Is(g.Icon.Key)) || layout.SavedAt - g.Since > KeepGone);
+            Gone.AddRange(left);
+            if (Gone.Count > MaxGone) Gone.RemoveRange(0, Gone.Count - MaxGone);
+        }
+        Last = layout;
+    }
+
+    /// <summary>The remembered layout, plus the old places of icons that came back while other screens were in use.</summary>
+    public Layout? LastWithReturned(DesktopSnapshot desktop) => Last is null ? null : Last with
+    {
+        Icons = [.. Last.Icons, .. Gone.Select(g => g.Icon).Where(g => desktop.Icons.Any(d => d.Key.Equals(g.Key, StringComparison.OrdinalIgnoreCase))
+            && Last.Icons.All(i => i.Pos != g.Pos && !i.Key.Equals(g.Key, StringComparison.OrdinalIgnoreCase)))],
+    };
+}
+
+public sealed record GoneIcon(SavedIcon Icon, DateTime Since)
+{
+    public bool Is(string key) => Icon.Key.Equals(key, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>

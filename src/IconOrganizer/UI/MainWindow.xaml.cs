@@ -16,6 +16,10 @@ public partial class MainWindow : Window
     readonly Controller _controller;
     readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(5) };
     readonly DispatcherTimer _deleteReset = new() { Interval = TimeSpan.FromSeconds(4) };
+    /// <summary>Windows sends this to every window when Explorer has started again.</summary>
+    static readonly int TaskbarCreated = (int)Shell.Native.RegisterWindowMessage("TaskbarCreated");
+    /// <summary>The layout picked on the Screens page, kept while the list is rebuilt.</summary>
+    Layout? _picked;
     string _group = Category.All[0].Id;
     bool _filling, _quitting;
 
@@ -55,6 +59,7 @@ public partial class MainWindow : Window
     {
         const int WM_DISPLAYCHANGE = 0x7E;
         if (message == WM_DISPLAYCHANGE) _controller.DisplayChanged();
+        else if (message == TaskbarCreated) _controller.ExplorerRestarted();
         return 0;
     }
 
@@ -128,6 +133,7 @@ public partial class MainWindow : Window
         }
         finally { _filling = false; }
         DrawMap();
+        DrawHistoryMap();
     }
 
     void FillPresets()
@@ -195,7 +201,24 @@ public partial class MainWindow : Window
     }
 
     void FillSetups() => SetupList.ItemsSource = Data.Setups.OrderByDescending(s => s == _controller.ActiveProfile).ThenByDescending(s => s.LastSeen)
-        .Select(s => new SetupRow(s, s == _controller.ActiveProfile, Data.Presets, _controller.Save)).ToList();
+        .Select(s => new SetupRow(s, s == _controller.ActiveProfile, Data.Presets, _picked, _controller.Save, PickLayout)).ToList();
+
+    void PickLayout(Layout layout)
+    {
+        _picked = layout;
+        DrawHistoryMap();
+    }
+
+    void DrawHistoryMap()
+    {
+        // The picked layout can disappear when its setup is forgotten or the history is full.
+        if (_picked is not null && !Data.Setups.Any(s => s.Last == _picked || s.History.Contains(_picked))) _picked = null;
+        HistoryPanel.Visibility = _picked is null ? Visibility.Collapsed : Visibility.Visible;
+        if (_picked is null) return;
+        HistoryPanel.Header = $"Layout from {_picked.SavedAt:d MMM HH:mm}";
+        HistoryMap.Show(_picked.Setup, _picked.Icons.Select(i =>
+            new MapIcon(i.Name, i.Pos, _controller.Images.GetValueOrDefault(i.Key), null, "")).ToList(), _controller.Desktop.IconSize);
+    }
 
     void DrawMap()
     {
@@ -347,8 +370,8 @@ public partial class MainWindow : Window
 
     async void UseSetup_Click(object s, RoutedEventArgs e)
     {
-        if ((s as FrameworkElement)?.DataContext is SetupRow { Profile.Last: { } last })
-            await Busy(() => _controller.ApplyAsync(last));
+        if ((s as FrameworkElement)?.DataContext is SetupRow { Picked: { } pick })
+            await Busy(() => _controller.ApplyAsync(pick.Layout));
     }
 
     void Setting_Changed(object s, RoutedEventArgs e)

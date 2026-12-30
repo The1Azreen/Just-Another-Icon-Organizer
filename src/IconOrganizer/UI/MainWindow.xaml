@@ -195,7 +195,8 @@
 
         <HeaderedContentControl Grid.Column="2" x:Name="ScreensPage" Header="Screens" Visibility="Collapsed" Padding="12">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">Every combination of screens gets its own memory. While this app runs, it keeps track of your icons, and when a combination comes back it does what you choose here.</TextBlock>
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">Every combination of screens gets its own memory. While this app runs, it keeps track of your icons, and when a combination comes back it does what you choose here. Earlier layouts are kept too: pick one to see it.</TextBlock>
+            <HeaderedContentControl DockPanel.Dock="Bottom" x:Name="HistoryPanel" Height="280" Margin="0,8,4,4" Visibility="Collapsed"><ui:DesktopMap x:Name="HistoryMap"/></HeaderedContentControl>
             <ListBox x:Name="SetupList" Focusable="False">
               <ListBox.ItemTemplate>
                 <DataTemplate>
@@ -206,9 +207,12 @@
                     </DockPanel>
                     <TextBlock Text="{Binding Detail}" Style="{StaticResource Hint}" Margin="0,5,0,7"/>
                     <DockPanel>
-                      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Click="Forget_Click" IsEnabled="{Binding CanForget}">Forget</Button>
-                      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Click="UseSetup_Click" IsEnabled="{Binding CanUse}" ToolTip="Fit this setup's icons to the screens you have now">Use its layout</Button>
+                      <Button DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="150" Click="Forget_Click" IsEnabled="{Binding CanForget}">Forget setup</Button>
                       <ComboBox ItemsSource="{Binding Rules}" DisplayMemberPath="Name" SelectedItem="{Binding Rule, Mode=TwoWay}" AutomationProperties.Name="When these screens come back"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,8,0,0">
+                      <Button DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="150" Click="UseSetup_Click" IsEnabled="{Binding CanUse}" ToolTip="Move the icons to this layout, fitted to the screens you have now">Use layout</Button>
+                      <ComboBox ItemsSource="{Binding Layouts}" DisplayMemberPath="Name" SelectedItem="{Binding Picked, Mode=TwoWay}" ToolTip="Layouts remembered for these screens" AutomationProperties.Name="Layout history"/>
                     </DockPanel>
                   </StackPanel>
                 </DataTemplate>

@@ -8,6 +8,7 @@ Saves and restores where your Windows desktop icons are, remembers a layout for 
 
 - **Presets.** Save the current icon positions under a name and apply them again later. A small map shows the result before anything moves.
 - **Screens.** Each combination of screens has its own memory. Unplug a monitor and the app asks what to do: fit your last layout, use a preset, or leave the icons. Plug it back in and the icons return to where they were. You can choose a different behaviour for each combination, such as always applying a certain preset.
+- **Layout history.** Up to ten earlier layouts are kept for each combination of screens. Pick one on the Screens page to see it, and use it if you want it back. A layout is kept when three or more icons change, or when it lasted at least ten minutes.
 - **Smart Sort.** Groups icons into games, launchers, development, creative, internet and so on. It looks at the name, the shortcut's target, the publisher and the files next to the program, and tells you why it chose a group. Everything happens on your PC. You choose the order of the groups and which screen each goes on, and you can move any icon to another group; it remembers that.
 - **Undo** for the last ten changes.
 
@@ -21,7 +22,7 @@ These show a made-up desktop with sample icons.
 
 ![The Presets page](docs/screenshots/presets.png)
 
-**Screens**, with a rule for each combination of monitors:
+**Screens**, with a rule and a layout history for each combination of monitors:
 
 ![The Screens page](docs/screenshots/screens.png)
 
@@ -46,6 +47,8 @@ dotnet publish src/IconOrganizer -c Release -r win-x64 --self-contained false -p
 - Applying a layout turns off Explorer's *Auto arrange icons*, because that setting would undo it.
 - Data is in `%APPDATA%\JustAnotherIconOrganizer\data.json`, with the previous version next to it as `data.json.bak`.
 - After a screen change it waits about four seconds for things to settle, and it waits for fullscreen games to end.
+- If Explorer restarts and shuffles the icons, the app puts them back.
+- A shortcut that is deleted and later created again, as some updates do, returns to its old place if that is still free. Places are kept for 90 days.
 - To teach Smart Sort new apps, add names to `Known` in [Classifier.cs](src/IconOrganizer/Core/Classifier.cs).
 
 ## Fonts

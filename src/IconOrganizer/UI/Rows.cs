@@ -48,15 +48,23 @@ sealed class IconRow(DesktopIcon icon, Classification kind, ImageSource? image, 
 
 sealed record RuleChoice(string Name, SetupRule Rule, string? PresetId = null);
 
-sealed class SetupRow
+sealed record LayoutChoice(string Name, Layout Layout);
+
+sealed class SetupRow : System.ComponentModel.INotifyPropertyChanged
 {
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    readonly Action<Layout> _show;
+    LayoutChoice? _pick;
     readonly SetupProfile _profile;
     readonly Action _changed;
     RuleChoice _rule;
 
-    public SetupRow(SetupProfile profile, bool active, IEnumerable<Preset> presets, Action changed)
+    public SetupRow(SetupProfile profile, bool active, IEnumerable<Preset> presets, Layout? picked, Action changed, Action<Layout> show)
     {
-        (_profile, _changed, Active) = (profile, changed, active);
+        (_profile, _changed, _show, Active) = (profile, changed, show, active);
+        if (profile.Last is { } last) Layouts.Add(new($"Latest: {Describe(last)}", last));
+        Layouts.AddRange(Enumerable.Reverse(profile.History).Select(h => new LayoutChoice(Describe(h), h)));
+        _pick = Layouts.FirstOrDefault(l => l.Layout == picked) ?? Layouts.FirstOrDefault();
         Rules =
         [
             new("Put icons back where they were", SetupRule.RestoreLast),
@@ -71,10 +79,25 @@ sealed class SetupRow
     public bool Active { get; }
     public List<RuleChoice> Rules { get; }
     public bool CanForget => !Active;
-    public bool CanUse => !Active && _profile.Last is not null;
+    /// <summary>The latest layout of the screens in use is what's on the desktop already.</summary>
+    public bool CanUse => _pick is not null && !(Active && _pick.Layout == _profile.Last);
+    public List<LayoutChoice> Layouts { get; } = [];
+    static string Describe(Layout l) => $"{l.SavedAt:d MMM yyyy HH:mm}, {l.Icons.Count} icons";
+
+    public LayoutChoice? Picked
+    {
+        get => _pick;
+        set
+        {
+            if (value is null || value == _pick) return;
+            _pick = value;
+            PropertyChanged?.Invoke(this, new(nameof(CanUse)));
+            _show(value.Layout);
+        }
+    }
     public string Status => Active ? "in use now" : $"last used {_profile.LastSeen:d MMM yyyy}";
     public Brush StatusColor => DesktopMap.Frozen(Active ? "#FF6FF2" : "#CFC6EA");
-    public string Detail => _profile.Setup.Describe() + (_profile.Last is { } l ? $"  ·  {l.Icons.Count} icons remembered" : "  ·  nothing remembered yet");
+    public string Detail => _profile.Setup.Describe() + (_profile.Last is { } l ? $"  ·  {l.Icons.Count} icons remembered, {_profile.History.Count} earlier layouts" : "  ·  nothing remembered yet");
 
     public string Name
     {

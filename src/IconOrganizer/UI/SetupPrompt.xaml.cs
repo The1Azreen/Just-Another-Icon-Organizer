@@ -8,6 +8,7 @@ public partial class SetupPrompt : Window
 {
     readonly Controller _controller;
     readonly SetupQuestion _question;
+    bool _done;
 
     public SetupPrompt(Controller controller, SetupQuestion question)
     {
@@ -28,10 +29,21 @@ public partial class SetupPrompt : Window
             Left = SystemParameters.WorkArea.Right - ActualWidth - 12;
             Top = SystemParameters.WorkArea.Bottom - ActualHeight - 12;
         };
+        // Closing it without choosing, for example with Alt+F4, means leaving the icons alone.
+        Closed += async (_, _) => { if (!_done) await _controller.AnswerAsync(null); };
     }
 
-    async Task Answer(Layout? layout, SetupRule rule, string? presetId = null)
+    /// <summary>Closes the question without an answer, because it no longer applies or the app is quitting.</summary>
+    public void Withdraw()
     {
+        if (_done) return;
+        _done = true;
+        Close();
+    }
+
+    async Task Answer(Func<Task> answer, SetupRule rule, string? presetId = null)
+    {
+        _done = true;
         if (Always.IsChecked == true)
         {
             _question.Profile.Rule = rule;
@@ -39,17 +51,17 @@ public partial class SetupPrompt : Window
             _controller.Save();
         }
         Close();
-        await _controller.AnswerAsync(layout);
+        await answer();
         _controller.NotifyChanged();
     }
 
-    async void Back_Click(object s, RoutedEventArgs e) => await Answer(_question.Profile.Last, SetupRule.RestoreLast);
+    async void Back_Click(object s, RoutedEventArgs e) => await Answer(() => _controller.AnswerAsync(_question.Profile, "Your icons are back where they were"), SetupRule.RestoreLast);
     // From now on these screens have a layout of their own, so "always" means bringing that one back.
-    async void Fit_Click(object s, RoutedEventArgs e) => await Answer(_question.Previous, SetupRule.RestoreLast);
-    async void Leave_Click(object s, RoutedEventArgs e) => await Answer(null, SetupRule.Nothing);
+    async void Fit_Click(object s, RoutedEventArgs e) => await Answer(() => _controller.AnswerAsync(_question.Previous), SetupRule.RestoreLast);
+    async void Leave_Click(object s, RoutedEventArgs e) => await Answer(() => _controller.AnswerAsync(null), SetupRule.Nothing);
 
     async void Preset_Click(object s, RoutedEventArgs e)
     {
-        if (PresetBox.SelectedItem is Preset preset) await Answer(preset.Layout, SetupRule.UsePreset, preset.Id);
+        if (PresetBox.SelectedItem is Preset preset) await Answer(() => _controller.AnswerAsync(preset.Layout), SetupRule.UsePreset, preset.Id);
     }
 }

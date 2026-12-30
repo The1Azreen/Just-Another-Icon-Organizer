@@ -122,6 +122,154 @@ public sealed class ControllerTests : IDisposable
         Assert.Empty(_app.Data.Undo);
     }
 
+    static IEnumerable<Pt> Places(IEnumerable<DesktopIcon> icons) => icons.Select(i => i.Pos);
+    static IEnumerable<Pt> Places(Layout? layout) => layout!.Icons.Select(i => i.Pos);
+
+    void Shuffle() => Move(_desktop.Icons.Select((icon, n) => (icon, n)).ToDictionary(x => x.icon.Key, x => new Pt(23 + 152 * x.n, 1762)));
+
+    /// <summary>Two known setups, with the question open because the first one is set to ask.</summary>
+    async Task<List<DesktopIcon>> ReturnToSetupThatAsks()
+    {
+        await Wait(30);
+        var good = _desktop.Icons;
+        _app.ActiveProfile!.Rule = SetupRule.Ask;
+        await Unplug();
+        await _app.AnswerAsync(null);
+        await Wait(30);
+        await Replug();
+        Assert.False(_questions[^1].IsNew);
+        return good;
+    }
+
+    [Fact]
+    public async Task Quitting_before_answering_keeps_the_layout_and_asks_again()
+    {
+        var good = await ReturnToSetupThatAsks();
+        _app.Save();
+        using var again = new Controller(new Store(_folder), true, new Platform(() => _screens, () => _desktop, Move, () => false, () => _now));
+        SetupQuestion? asked = null;
+        again.Asked += q => asked = q;
+        for (var i = 0; i < 60; i++) { _now = _now.AddSeconds(1); await again.TickAsync(); }
+        Assert.Equal(Places(good), Places(again.ActiveProfile!.Last));
+        await again.AnswerAsync(asked!.Profile, "");
+        Assert.Equal(good, _desktop.Icons);
+        Assert.False(again.ActiveProfile.Unsettled);
+    }
+
+    [Fact]
+    public async Task Arranging_icons_while_the_question_is_open_answers_it()
+    {
+        await ReturnToSetupThatAsks();
+        var withdrawn = 0;
+        _app.QuestionWithdrawn += () => withdrawn++;
+        await _app.ApplySortAsync();
+        await Wait(30);
+        Assert.Equal(1, withdrawn);
+        Assert.Equal(Places(_desktop.Icons), Places(_app.ActiveProfile!.Last));
+    }
+
+    [Fact]
+    public async Task An_ignored_question_on_new_screens_doesnt_stop_remembering()
+    {
+        await Wait(30);
+        await Unplug();
+        await Wait(60);
+        Assert.Equal(Places(_desktop.Icons), Places(_app.ActiveProfile!.Last));
+    }
+
+    [Fact]
+    public async Task Icons_shuffled_by_an_explorer_restart_go_back()
+    {
+        await Wait(30);
+        var good = _desktop.Icons;
+        Shuffle();
+        _app.ExplorerRestarted();
+        await Wait(30);
+        Assert.Equal(good, _desktop.Icons);
+        Assert.Empty(_questions);
+    }
+
+    [Fact]
+    public async Task Explorer_restarting_doesnt_answer_an_open_question()
+    {
+        var good = await ReturnToSetupThatAsks();
+        var asked = _questions.Count;
+        _app.ExplorerRestarted();
+        await Wait(30);
+        Assert.Equal(asked + 1, _questions.Count);
+        Assert.Equal(Places(good), Places(_app.ActiveProfile!.Last));
+    }
+
+    [Fact]
+    public async Task A_layout_replaced_by_an_unexplained_shuffle_is_in_the_history()
+    {
+        await Wait(30);
+        var good = _desktop.Icons;
+        Shuffle();
+        await Wait(60);
+        var old = Assert.Single(_app.ActiveProfile!.History);
+        Assert.Equal(Places(good), Places(old));
+        await _app.ApplyAsync(old);
+        Assert.Equal(good, _desktop.Icons);
+    }
+
+    [Fact]
+    public async Task A_recreated_shortcut_returns_to_its_place_once()
+    {
+        await Wait(30);
+        var icon = _desktop.Icons[1];
+        _desktop = _desktop with { Icons = _desktop.Icons.Where(i => i != icon).ToList() };
+        await Wait(60);
+        _desktop = _desktop with { Icons = [.. _desktop.Icons, icon with { Pos = new(175, 222) }] };
+        await Wait(30);
+        Assert.Equal(icon.Pos, _desktop.Icons[^1].Pos);
+
+        Move(new Dictionary<string, Pt> { [icon.Key] = new(327, 442) });
+        await Wait(60);
+        Assert.Equal(new Pt(327, 442), _desktop.Icons[^1].Pos);
+    }
+
+    [Fact]
+    public async Task A_recreated_shortcut_doesnt_push_another_icon_away()
+    {
+        await Wait(30);
+        var icon = _desktop.Icons[1];
+        _desktop = _desktop with { Icons = _desktop.Icons.Where(i => i != icon).ToList() };
+        await Wait(60);
+        Move(new Dictionary<string, Pt> { [Icon("main", 0, 0).Key] = icon.Pos });
+        _desktop = _desktop with { Icons = [.. _desktop.Icons, icon with { Pos = new(175, 222) }] };
+        await Wait(30);
+        Assert.Equal(new Pt(175, 222), _desktop.Icons[^1].Pos);
+    }
+
+    [Fact]
+    public async Task A_shortcut_recreated_on_other_screens_still_finds_its_place()
+    {
+        await Wait(30);
+        var icon = _desktop.Icons[1];
+        _desktop = _desktop with { Icons = _desktop.Icons.Where(i => i != icon).ToList() };
+        await Wait(60);
+        await Unplug();
+        await _app.AnswerAsync(null);
+        _desktop = _desktop with { Icons = [.. _desktop.Icons, icon with { Pos = new(175, 222) }] };
+        await Wait(30);
+        await Replug();
+        Assert.Equal(icon.Pos, _desktop.Icons.Single(i => i.Key == icon.Key).Pos);
+    }
+
+    [Fact]
+    public void History_ignores_small_steps_and_keeps_ten()
+    {
+        var profile = new SetupProfile();
+        Layout At(int x, double minutes) => Save(Both, Icon("a", x, 2)) with { SavedAt = _now.AddMinutes(minutes) };
+        profile.Record(At(1, 0));
+        profile.Record(At(2, 1));
+        Assert.Empty(profile.History);
+        for (var i = 0; i < 15; i++) profile.Record(At(10 + i, 60 * (i + 1)));
+        Assert.Equal(10, profile.History.Count);
+        Assert.Equal(new Pt(23, 2), Assert.Single(profile.History[^1].Icons).Pos);
+    }
+
     public void Dispose()
     {
         _app.Dispose();
