@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using IconOrganizer.Shell;
 using static IconOrganizer.Tests.TestData;
 
@@ -131,7 +133,26 @@ public class FeatureTests
         Assert.False(ClutterFinder.IsMissing(Environment.ProcessPath!));
         Assert.False(ClutterFinder.IsMissing(@"\\server\share\x.exe"));
         Assert.False(ClutterFinder.IsMissing("steam://rungameid/1"));
-        Assert.False(ClutterFinder.IsMissing(@"C:\Program Files\WindowsApps\None_1.0\x.exe"));
+    }
+
+    /// <summary>Like WindowsApps, where Windows says that a file doesn't exist when it only may not be seen.</summary>
+    [Fact]
+    public void A_file_in_a_folder_we_may_not_open_doesnt_count_as_missing()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "jaio-" + Guid.NewGuid().ToString("N")));
+        var file = Path.Combine(folder.FullName, "App_1.0", "x.exe");
+        Assert.True(ClutterFinder.IsMissing(file));
+        var no = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
+        var access = folder.GetAccessControl();
+        access.AddAccessRule(no);
+        folder.SetAccessControl(access);
+        try { Assert.False(ClutterFinder.IsMissing(file)); }
+        finally
+        {
+            access.RemoveAccessRule(no);
+            folder.SetAccessControl(access);
+            folder.Delete(true);
+        }
     }
 
     // ---- Automation ----
