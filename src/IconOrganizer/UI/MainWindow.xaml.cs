@@ -81,6 +81,7 @@ public partial class MainWindow : Window
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
+        if (Data.ShowGuide) StartGuide();
         _ = _controller.RefreshAsync();
     }
 
@@ -166,7 +167,11 @@ public partial class MainWindow : Window
             FillTheme();
             UnusedBox.SelectedItem = UnusedBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == Data.UnusedMonths.ToString()) ?? UnusedBox.Items[0];
             LooseBox.SelectedItem = LooseBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == Data.LooseDays.ToString()) ?? LooseBox.Items[2];
-            if (!HotkeyList.IsKeyboardFocusWithin) FillHotkeys();
+            if (!HotkeyList.IsKeyboardFocusWithin)
+            {
+                FillHotkeys();
+                if (_hotkeys is not null && _registered != Describe(WorkingHotkeys())) RegisterHotkeys();
+            }
             if (!TriggerList.IsKeyboardFocusWithin) FillTriggers();
         }
         finally { _filling = false; }

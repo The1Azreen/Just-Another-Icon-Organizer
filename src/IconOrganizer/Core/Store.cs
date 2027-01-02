@@ -105,6 +105,8 @@ public sealed class AppData
     public bool CheckUpdates { get; set; } = true;
     /// <summary>Keep a copy of all data once a week.</summary>
     public bool WeeklyBackup { get; set; } = true;
+    /// <summary>The app is new here, and its guide hasn't been finished or skipped.</summary>
+    public bool ShowGuide { get; set; }
     /// <summary>Layouts from before each change, newest last.</summary>
     public List<Layout> Undo { get; set; } = [];
 
@@ -143,7 +145,7 @@ public sealed class Store(string folder)
         var data = Read(File);
         if (data is null && System.IO.File.Exists(File))
             System.IO.File.Copy(File, File + ".broken", true);  // keep it, in case it can be repaired by hand
-        data ??= Read(Backup) ?? new AppData();
+        data ??= Read(Backup) ?? new AppData { ShowGuide = true };
         Normalize(data);
         return data;
     }

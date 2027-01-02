@@ -123,6 +123,8 @@ public sealed partial class Controller
         ("sort", "Sort desktop"), ("undo", "Undo the last change"), ("icons", "Hide or show all icons"),
         .. Data.Pages.Count > 0 ? new[] { ("page:next", "Next page"), ("page:", "Show all icons") } : [],
         .. Data.Pages.Select(p => ("page:" + p.Id, $"Show {p.Name}")),
+        .. SharedBoxes.Where(t => t.Groups.Count > 1).Select(t => ("tabs:" + t.Id, $"Next tab: {string.Join(", ", t.Groups.Select(g => Data.GroupOf(g).Name))}")),
+        .. SharedBoxes.SelectMany(t => t.Groups).Select(g => ("tab:" + g, $"Open the tab {Data.GroupOf(g).Name}")),
         .. Data.Presets.Select(p => ("preset:" + p.Id, $"Apply {p.Name}")),
     ];
 
@@ -132,6 +134,8 @@ public sealed partial class Controller
         if (action == "undo") return UndoAsync();
         if (action == "icons") return ToggleIconsAsync();
         if (action == "page:next") return ShowNextPageAsync();
+        if (action.StartsWith("tab:", StringComparison.Ordinal)) return ShowTabAsync(action["tab:".Length..]);
+        if (action.StartsWith("tabs:", StringComparison.Ordinal)) return ShowNextTabAsync(Data.Tabs.FirstOrDefault(t => "tabs:" + t.Id == action));
         if (action == "page:") return ShowPageAsync(null);
         if (Data.Pages.FirstOrDefault(p => "page:" + p.Id == action) is { } page) return ShowPageAsync(page);
         return Data.Presets.FirstOrDefault(p => "preset:" + p.Id == action) is { } preset ? ApplyPresetAsync(preset) : Task.CompletedTask;

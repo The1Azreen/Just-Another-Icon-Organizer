@@ -38,17 +38,23 @@ public partial class MainWindow
         KeepEditsButton.Visibility = !sorting && Selected is not null ? Visibility.Visible : Visibility.Collapsed;
         MoveEditsButton.Visibility = View == "now" ? Visibility.Visible : Visibility.Collapsed;
 
+        Map.Show(_controller.Setup, MapIcons(plan, sorting), _controller.Desktop.IconSize, [.. Folders(), .. sorting ? Areas() : []]);
+        DrawGuideMap();
+    }
+
+    /// <summary>The desktop's icons at the places of a plan, in the colours of their groups when <paramref name="sorting"/>.</summary>
+    List<MapIcon> MapIcons(Dictionary<string, Pt> plan, bool sorting)
+    {
         var groups = Data.AllGroups.ToDictionary(g => g.Id);
         var other = Data.GroupOf(Category.Other);
         // Icons behind a tab are in the same spots as those of the open one.
         var behind = _controller.BehindTabs();
-        var icons = _controller.Desktop.Icons.Where(i => !behind.Contains(i.Key)).Select(i =>
+        return _controller.Desktop.Icons.Where(i => !behind.Contains(i.Key)).Select(i =>
         {
             var category = _controller.Kinds.TryGetValue(i.Key, out var k) ? groups.GetValueOrDefault(k.Category, other) : other;
             return new MapIcon(i.Key, i.Name, plan.GetValueOrDefault(i.Key, i.Pos), _controller.Images.GetValueOrDefault(i.Key),
                 sorting ? DesktopMap.Frozen(category.Color) : null, sorting ? category.Name : "", _controller.IsPinned(i.Key));
         }).ToList();
-        Map.Show(_controller.Setup, icons, _controller.Desktop.IconSize, [.. Folders(), .. sorting ? Areas() : []]);
     }
 
     IEnumerable<MapArea> Folders() => from f in Data.Folders let at = f.Bounds(_controller.Setup) where at is not null

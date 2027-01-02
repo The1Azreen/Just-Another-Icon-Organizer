@@ -205,12 +205,4 @@ public partial class MainWindow
 
     Release? _release;
 
-    public void ShowRelease(Release release)
-    {
-        _release = release;
-        NewVersionButton.Content = $"Get version {release.Version}";
-        NewVersionButton.Visibility = Visibility.Visible;
-    }
-
-    void NewVersion_Click(object s, RoutedEventArgs e) { if (_release is { } release) Updates.Open(release); }
 }

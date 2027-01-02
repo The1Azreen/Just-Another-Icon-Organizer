@@ -223,9 +223,29 @@ public sealed partial class Controller
     /// <summary>Opens the tab of a group.</summary>
     public async Task ShowTabAsync(string group)
     {
-        if (Data.Tabs.FirstOrDefault(t => t.Groups.Contains(group)) is not { } box) return;
-        box.Shown = group;
+        var name = Data.GroupOf(group).Name;
+        if (FindTabs(CurrentPage).FirstOrDefault(t => t.Tabs.Contains(group)) is not { } live)
+        {
+            Said?.Invoke(!Data.ShowBoxes ? "The boxes on the desktop are off" : CurrentPage is { } page && !page.Groups.Contains(group) ? $"{name} isn't on the page \"{page.Name}\"" : $"{name} has no tab on the desktop now", true);
+            return;
+        }
+        live.Box.Shown = group;
         await ShowPageAsync(CurrentPage, quiet: true);
+        // The tab may have been open already, but rolled up.
+        if (Kinds.Where(k => k.Value.Category == group && IsRolled(k.Key)).Select(k => k.Key).ToList() is { Count: > 0 } rolled) await UnrollAsync(rolled);
+        Said?.Invoke($"Opened the tab {name}", false);
+    }
+
+    /// <summary>The boxes that several groups share, also when they aren't on these screens.</summary>
+    IEnumerable<TabBox> SharedBoxes => Data.Tabs.Where(t => t.Place is not null);
+
+    /// <summary>Opens the tab after the open one, in the given box or in the first that has one.</summary>
+    public Task ShowNextTabAsync(TabBox? box = null)
+    {
+        if (FindTabs(CurrentPage).FirstOrDefault(t => t.Tabs.Count > 1 && (box is null || t.Box == box)) is { } live)
+            return ShowTabAsync(live.Tabs[(live.Tabs.IndexOf(live.Shown) + 1) % live.Tabs.Count]);
+        Said?.Invoke("There is no other tab to open", true);
+        return Task.CompletedTask;
     }
 
     /// <summary>Undo also puts the tabs back to how they were, but leaves open which one is open.</summary>

@@ -131,6 +131,7 @@ public sealed partial class Controller
             // These belong to the desktop as it is now.
             (from.Rolled, from.Page, from.IconsHidden, from.ActiveSetupKey, from.Moved, from.Undo) = (new(), null, false, Data.ActiveSetupKey, Data.Moved, []);
             foreach (var property in typeof(AppData).GetProperties().Where(p => p.CanWrite)) property.SetValue(Data, property.GetValue(from));
+            Data.ShowGuide = false;
             _toPutBack.Clear();
             _movedAreas.Clear();
             Remember(Setup);

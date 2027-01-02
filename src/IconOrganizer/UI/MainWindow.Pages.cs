@@ -189,13 +189,26 @@ public partial class MainWindow
 
     void FillHotkeys()
     {
-        IEnumerable<(string Action, string Name)> actions = [("open", "Open this window"), ("launch", "Quick launcher"), .. _controller.Actions];
-        HotkeyList.ItemsSource = actions.Select(a => new HotkeyRow(a.Action, a.Name, Data.Hotkeys.GetValueOrDefault(a.Action, "none"))).ToList();
+        HotkeyList.ItemsSource = HotkeyActions.Select(a => new HotkeyRow(a.Action, a.Name, Data.Hotkeys.GetValueOrDefault(a.Action, "none"))).ToList();
     }
+
+    IEnumerable<(string Action, string Name)> HotkeyActions => [("open", "Open this window"), ("launch", "Quick launcher"), .. _controller.Actions];
+
+    /// <summary>The shortcuts that do something now. That of a tab stays in the data when the tab is gone, in case undo brings it back.</summary>
+    Dictionary<string, string> WorkingHotkeys()
+    {
+        var known = HotkeyActions.Select(a => a.Action).ToHashSet();
+        return Data.Hotkeys.Where(h => known.Contains(h.Key)).ToDictionary();
+    }
+
+    string _registered = "";
+    static string Describe(Dictionary<string, string> hotkeys) => string.Join("|", hotkeys);
 
     void RegisterHotkeys()
     {
-        var refused = _hotkeys.Register(Data.Hotkeys);
+        var working = WorkingHotkeys();
+        _registered = Describe(working);
+        var refused = _hotkeys.Register(working);
         if (refused.Count > 0) Say($"Another program already uses {string.Join(" and ", refused)}", true);
     }
 

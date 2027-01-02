@@ -9,6 +9,7 @@ public sealed record Command(string Name, string Argument = "")
         --undo           put the icons back to before the last change
         --unroll         show the icons of rolled up groups and of all pages
         --page "name"    show a page; "next" for the next one, "all" for every icon
+        --tab "name"     open the tab of a group; "next" for the next one
         --icons          hide all icons, or show them again
         --launch         open the quick launcher
         --list           list the presets
@@ -30,6 +31,7 @@ public sealed record Command(string Name, string Argument = "")
                 case "--data": Next(); break;
                 case "--apply": found = new("apply", Next()); break;
                 case "--page": found = new("page", Next()); break;
+                case "--tab": found = new("tab", Next()); break;
                 case "--icons" or "--sort" or "--undo" or "--unroll" or "--launch" or "--list" or "--quit" or "--help": found = new(args[i][2..].ToLowerInvariant()); break;
                 case "-h" or "/?": found = new("help"); break;
                 default: throw new ArgumentException($"Unknown option {args[i]}");
@@ -48,7 +50,8 @@ public sealed partial class Controller
     public async Task<(bool Ok, string Text)> RunAsync(Command command)
     {
         var said = "";
-        void Hear(string text, bool bad) => said = text;
+        var wrong = false;
+        void Hear(string text, bool bad) => (said, wrong) = (text, bad);
         Said += Hear;
         try
         {
@@ -71,6 +74,11 @@ public sealed partial class Controller
                     else if (command.Argument.Equals("all", StringComparison.OrdinalIgnoreCase)) await ShowPageAsync(null);
                     else return (false, $"There is no page called \"{command.Argument}\"");
                     return (true, said);
+                case "tab":
+                    if (command.Argument.Equals("next", StringComparison.OrdinalIgnoreCase)) await ShowNextTabAsync();
+                    else if (SharedBoxes.SelectMany(t => t.Groups).FirstOrDefault(g => Data.GroupOf(g).Name.Equals(command.Argument, StringComparison.CurrentCultureIgnoreCase)) is { } group) await ShowTabAsync(group);
+                    else return (false, $"There is no tab called \"{command.Argument}\"");
+                    return (!wrong, said);
                 case "icons":
                     await ToggleIconsAsync();
                     return (true, said);

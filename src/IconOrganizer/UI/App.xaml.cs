@@ -32,6 +32,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is [Updates.ReplaceOption, _, _, ..])
+        {
+            Updates.Replace(e.Args);
+            Shutdown();
+            return;
+        }
         var toTray = e.Args.Contains("--tray");
         // "--data <folder>" keeps a separate set of data, for trying things out.
         var at = Array.IndexOf(e.Args, "--data");
@@ -92,7 +98,8 @@ public partial class App : Application
         _window.CloseRequested += Quit;
         MainWindow = _window;
         _window.LaunchRequested += OpenLauncher;
-        _tray = new Tray(_controller, _window.Open, OpenLauncher, Quit, () => _release);
+        _tray = new Tray(_controller, _window.Open, OpenLauncher, Quit, () => _release, () => { _window.Open(); _ = _window.UpdateAsync(); });
+        _window.Replaced += Quit;
         _controller.Asked += q =>
         {
             _prompt?.Withdraw();
@@ -137,6 +144,7 @@ public partial class App : Application
         await _controller.ResumeRolledAsync();
         timer.Start();
         if (command is not null) OpenLauncher();
+        _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => { if (_release is null) Updates.ClearDownloads(); });
         _ = Remote.ListenAsync(async c =>
         {
             if (c.Name == "quit")
@@ -155,7 +163,7 @@ public partial class App : Application
     async Task RunOnceAsync(Command command, string folder)
     {
         (bool Ok, string Text) result;
-        if (command.Name is "page" or "icons")
+        if (command.Name is "page" or "icons" or "tab")
         {
             Remote.Print("This only works while the app is running, because it brings your icons back when it closes");
             Shutdown(1);

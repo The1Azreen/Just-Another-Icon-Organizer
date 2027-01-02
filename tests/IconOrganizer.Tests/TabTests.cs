@@ -361,6 +361,43 @@ public sealed class TabTests : PretendDesktop
         NothingOverlaps();
     }
 
+    [Fact]
+    public async Task Shortcuts_and_commands_open_tabs()
+    {
+        await Share();
+        Assert.Contains(App.Actions, a => a == ("tab:internet", "Open the tab Internet"));
+        var next = App.Actions.Single(a => a.Action.StartsWith("tabs:")).Action;
+        await App.DoAsync(next);
+        Assert.True(Visible(Web) && Hidden(Chat));
+        await App.DoAsync(next);
+        Assert.True(Visible(Chat) && Hidden(Web));
+        await App.DoAsync("tab:internet");
+        Assert.True(Visible(Web) && Hidden(Chat));
+
+        // Also when it was open already, but rolled up.
+        await App.ToggleRollAsync(Box());
+        Assert.True(Hidden(Web));
+        await App.DoAsync("tab:internet");
+        Assert.True(Visible(Web) && Hidden(Chat));
+
+        Assert.Equal((true, "Opened the tab Chat"), await App.RunAsync(new("tab", "chat")));
+        Assert.Equal((true, "Opened the tab Internet"), await App.RunAsync(new("tab", "next")));
+        Assert.Equal((false, "There is no tab called \"Games\""), await App.RunAsync(new("tab", "Games")));
+        Assert.Equal(new Command("tab", "Chat"), Command.Parse(["--tab", "Chat"]));
+        NothingOverlaps();
+
+        var page = App.AddPage();
+        page.Groups.Add("chat");
+        await App.ShowPageAsync(page);
+        Assert.False((await App.RunAsync(new("tab", "internet"))).Ok);
+        Assert.False((await App.RunAsync(new("tab", "next"))).Ok);
+        await App.ShowPageAsync(null);
+        App.Data.ShowBoxes = false;
+        Assert.False((await App.RunAsync(new("tab", "chat"))).Ok);
+        await App.RemoveTabsAsync(_box);
+        Assert.DoesNotContain(App.Actions, a => a.Action.StartsWith("tab"));
+    }
+
     [Theory]
     [InlineData(6, 3, 2)]
     [InlineData(9, 3, 3)]

@@ -50,8 +50,22 @@ Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "JustAnotherIconO
 
 [Run]
 Filename: "{app}\{#Exe}"; Description: "Open {#Name}"; Flags: nowait postinstall skipifsilent
+; When the app updates itself it passes /reopen=window or /reopen=tray.
+Filename: "{app}\{#Exe}"; Parameters: "{code:ReopenWith}"; Flags: nowait; Check: ShouldReopen
 
 [Code]
+function ShouldReopen(): Boolean;
+begin
+  Result := ExpandConstant('{param:reopen|}') <> '';
+end;
+
+function ReopenWith(Param: String): String;
+begin
+  Result := '';
+  if ExpandConstant('{param:reopen|}') = 'tray' then
+    Result := '--tray';
+end;
+
 { Asks a running copy to close, so it can put back icons of rolled up groups first. True when none is left. }
 function CloseApp(): Boolean;
 var

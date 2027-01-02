@@ -68,6 +68,7 @@ public class WindowTests
                 UseTheDesktopPage(window, controller);
                 TidyFiles(window, folder);
                 RestoreFromTheWindow(window, controller, folder);
+                FollowTheGuide(window, controller);
                 ShowAFolder(controller, folder);
                 var launcher = new Launcher(controller) { Opacity = 0, ShowActivated = false };
                 launcher.Show();
@@ -180,7 +181,7 @@ public class WindowTests
         Click("DeleteGroupButton");
         Assert.Equal(name, controller.Data.GroupOf(id).Name);
         Click("GroupDoneButton");
-        window.ShowRelease(new(new(9, 0, 0), ""));
+        window.ShowRelease(new(new(9, 0, 0), "", new Dictionary<string, string>()));
     }
 
     static void Click(MainWindow window, string name) =>
@@ -236,6 +237,30 @@ public class WindowTests
         window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => frame.Continue = false);
         System.Windows.Threading.Dispatcher.PushFrame(frame);
         Thread.Sleep(10);
+    }
+
+    static void FollowTheGuide(MainWindow window, Controller controller)
+    {
+        UIElement Part(string name) => (UIElement)window.FindName(name);
+        void Until(Func<bool> done) { for (var i = 0; i < 300 && !done(); i++) Pump(window); Assert.True(done()); window.UpdateLayout(); }
+        var presets = controller.Data.Presets.Count;
+        Click(window, "GuideButton");
+        window.UpdateLayout();
+        Assert.True(controller.Data.ShowGuide && Part("GuideSave").IsVisible);
+        Assert.False(Part("MainParts").IsEnabled);
+        ((System.Windows.Controls.TextBox)window.FindName("GuideName")).Text = "First";
+        Click(window, "GuideSaveButton");
+        Until(() => Part("GuideSort").IsVisible);
+        Assert.Equal((presets + 1, "First"), (controller.Data.Presets.Count, controller.Data.Presets[^1].Name));
+        Click(window, "GuideSortButton");
+        Until(() => Part("GuideMore").IsVisible);
+        ((System.Windows.Controls.CheckBox)window.FindName("GuideBoxes")).IsChecked = false;
+        Click(window, "GuideDoneButton");
+        Assert.False(controller.Data.ShowGuide || Part("GuideLayer").IsVisible || controller.Data.ShowBoxes);
+        Assert.True(Part("MainParts").IsEnabled);
+
+        window.ShowRelease(new(new(9, 0, 0), "", new Dictionary<string, string>()));
+        Assert.Equal("Get version 9.0.0", ((System.Windows.Controls.Button)window.FindName("NewVersionButton")).Content);
     }
 
     static void RestoreFromTheWindow(MainWindow window, Controller controller, string folder)

@@ -69,7 +69,7 @@
         <Button x:Name="CloseButton" Style="{StaticResource Pixels}" Click="Close_Click" ToolTip="Close" AutomationProperties.Name="Close"/>
       </StackPanel>
 
-      <Grid Grid.Row="1" Margin="20,0,24,16">
+      <Grid x:Name="MainParts" Grid.Row="1" Margin="20,0,24,16">
         <Grid.ColumnDefinitions><ColumnDefinition Width="210"/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
 
         <StackPanel>
@@ -641,17 +641,20 @@
               <Button x:Name="ExportSetupButton" Click="ExportSetup_Click">Export setup</Button>
               <Button x:Name="ImportSetupButton" Margin="8,0,0,0" Click="ImportSetup_Click">Import setup</Button>
             </StackPanel>
-            <Button HorizontalAlignment="Left" Margin="0,20,0,0" Click="Folder_Click">Open data folder</Button>
+            <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+              <Button Click="Folder_Click">Open data folder</Button>
+              <Button x:Name="GuideButton" Margin="8,0,0,0" Click="Guide_Click">Show the welcome guide</Button>
+            </StackPanel>
           </StackPanel>
           </ScrollViewer>
         </HeaderedContentControl>
       </Grid>
 
       <!-- Taskbar -->
-      <Border Grid.Row="2" Background="{DynamicResource Bar}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,2,0,0" Padding="4">
+      <Border x:Name="TaskBar" Grid.Row="2" Background="{DynamicResource Bar}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,2,0,0" Padding="4">
         <DockPanel>
           <Border DockPanel.Dock="Right" BorderThickness="2" Padding="8,0" BorderBrush="{DynamicResource Edge}"><TextBlock x:Name="Clock" VerticalAlignment="Center" Foreground="{DynamicResource BarText}"/></Border>
-          <Button x:Name="NewVersionButton" DockPanel.Dock="Right" Style="{StaticResource Main}" Padding="12,0" Margin="0,0,6,0" Visibility="Collapsed" Click="NewVersion_Click" ToolTip="Open the download page"/>
+          <Button x:Name="NewVersionButton" DockPanel.Dock="Right" Style="{StaticResource Main}" Padding="12,0" Margin="0,0,6,0" Visibility="Collapsed" Click="NewVersion_Click" ToolTip="Your icons, presets and settings stay as they are"/>
           <Button x:Name="UndoButton" Padding="12,0" Click="Undo_Click" ToolTip="Put the icons back to before the last change">Undo</Button>
           <Button x:Name="RefreshButton" Padding="12,0" Margin="6,0,0,0" Click="Refresh_Click" ToolTip="Read the desktop again">Refresh</Button>
           <TextBlock VerticalAlignment="Center" Margin="14,0,6,0" Foreground="{DynamicResource BarText}">Find</TextBlock>
@@ -659,6 +662,48 @@
           <TextBlock x:Name="Status" VerticalAlignment="Center" Margin="14,0" Foreground="{DynamicResource BarText}" FontFamily="{StaticResource PixelBold}" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
         </DockPanel>
       </Border>
+
+      <!-- Guide for someone new -->
+      <Grid x:Name="GuideLayer" Grid.Row="1" Grid.RowSpan="2" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+        <Rectangle Fill="{DynamicResource MapBack}" Opacity="0.8"/>
+        <HeaderedContentControl x:Name="GuideCard" Width="760" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20,16">
+          <StackPanel>
+            <StackPanel x:Name="GuideSave">
+              <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}">First, save where your icons are now</TextBlock>
+              <TextBlock TextWrapping="Wrap" Margin="0,8,0,14">That's called a preset. Whatever you try later, you can apply it to put every icon back. You can make as many as you like, such as one for work and one for games.</TextBlock>
+              <TextBlock>Name</TextBlock>
+              <TextBox x:Name="GuideName" MaxLength="60" Margin="0,4,0,18" AutomationProperties.Name="Name of the preset"/>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="GuideSaveButton" Style="{StaticResource Main}" Click="GuideSave_Click">Save my icons</Button>
+                <Button DockPanel.Dock="Right" Margin="0,0,8,0" Click="GuideNext_Click">Not now</Button>
+                <Button HorizontalAlignment="Left" Click="GuideSkip_Click">Skip the guide</Button>
+              </DockPanel>
+            </StackPanel>
+            <StackPanel x:Name="GuideSort">
+              <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}">Shall I sort your desktop?</TextBlock>
+              <TextBlock TextWrapping="Wrap" Margin="0,8,0,10">This is how it would look, with a colour for each type of app. Nothing has moved yet. Undo, at the bottom of the window, puts the icons back. You can change the groups on the Smart Sort page.</TextBlock>
+              <ui:DesktopMap x:Name="GuideMap" Height="270" Margin="0,0,0,16"/>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="GuideSortButton" Style="{StaticResource Main}" Click="GuideSort_Click">Sort my desktop</Button>
+                <Button DockPanel.Dock="Right" Margin="0,0,8,0" Click="GuideNext_Click">Leave my icons</Button>
+                <Button HorizontalAlignment="Left" Click="GuideSkip_Click">Skip the guide</Button>
+              </DockPanel>
+            </StackPanel>
+            <StackPanel x:Name="GuideMore">
+              <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,0,0,12">Make it yours</TextBlock>
+              <DockPanel Margin="0,0,0,16">
+                <TextBlock VerticalAlignment="Center" Margin="0,0,14,0">Theme</TextBlock>
+                <ComboBox x:Name="GuideTheme" DisplayMemberPath="Name" SelectionChanged="GuideTheme_Changed" AutomationProperties.Name="Theme"/>
+              </DockPanel>
+              <CheckBox x:Name="GuideStart">Start with Windows</CheckBox>
+              <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,14">The app remembers your icons for every combination of screens, and puts them back when you plug a monitor in again. That only works while it runs.</TextBlock>
+              <CheckBox x:Name="GuideBoxes">Draw boxes around the groups on my desktop</CheckBox>
+              <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,20">Click a box's label to roll the group up. More about boxes, tabs and pages is on the Desktop page.</TextBlock>
+              <Button x:Name="GuideDoneButton" HorizontalAlignment="Right" Style="{StaticResource Main}" Click="GuideDone_Click">Done</Button>
+            </StackPanel>
+          </StackPanel>
+        </HeaderedContentControl>
+      </Grid>
     </Grid>
   </Grid>
 </Window>
