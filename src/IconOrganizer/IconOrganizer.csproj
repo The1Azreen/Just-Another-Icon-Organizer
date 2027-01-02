@@ -15,7 +15,14 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- DPI awareness comes from app.manifest, which WPF needs; WinForms is only here for the tray icon. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <!-- Keeps WebView2's loader inside the exe when everything goes into a single file. -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Only loaded when the user signs in to Nintendo. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+  </ItemGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />

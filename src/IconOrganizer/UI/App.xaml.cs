@@ -103,6 +103,7 @@ public partial class App : Application
 
         _boxes = new DesktopBoxes(_controller);
         _folders = new FolderBoxes(_controller);
+        _ = _controller.ForgetNintendoAsync(tries: 1);  // only when it was turned off and the browser still held its files
         _controller.Changed += ListenForClicks;
         ListenForClicks();
 

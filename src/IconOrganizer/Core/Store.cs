@@ -81,6 +81,9 @@ public sealed class AppData
     public Dictionary<string, GameWait> Installing { get; set; } = [];
     /// <summary>Put a Steam game on the desktop when its install is done.</summary>
     public bool GameIcons { get; set; } = true;
+    /// <summary>List the games of the user's Nintendo Account too. Off until the user turns it on.</summary>
+    public bool UseNintendo { get; set; }
+    public NintendoLibrary? Nintendo { get; set; }
     /// <summary>Icons that sorting and presets leave where they are, by key.</summary>
     public HashSet<string> Pinned { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<Trigger> Triggers { get; set; } = [];

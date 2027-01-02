@@ -1,0 +1,24 @@
+<Window x:Class="IconOrganizer.UI.NintendoWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Sign in to Nintendo" Width="980" Height="820" MinWidth="520" MinHeight="480" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FontFamily="{StaticResource Pixel}" FontSize="18" Foreground="{DynamicResource Gold}" Background="{DynamicResource Panel}" UseLayoutRounding="True">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{DynamicResource Title}" BorderBrush="{DynamicResource Frame}" BorderThickness="0,0,0,2" Padding="12,8">
+      <StackPanel>
+        <TextBlock x:Name="Address" FontFamily="Segoe UI" FontSize="14" Foreground="{DynamicResource TitleText}" TextTrimming="CharacterEllipsis" AutomationProperties.Name="Address of the page"/>
+        <TextBlock Style="{StaticResource Hint}" Foreground="{DynamicResource TitleText}" Margin="0,4,0,0">This is Nintendo's own page. The app can't see your password, and only takes the names of your games.</TextBlock>
+      </StackPanel>
+    </Border>
+    <Grid>
+      <ContentControl x:Name="Browser" Focusable="False"/>
+      <StackPanel x:Name="Note" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Margin="20">
+        <TextBlock x:Name="NoteText" TextWrapping="Wrap" TextAlignment="Center">Opening Nintendo's page...</TextBlock>
+        <StackPanel x:Name="NoteButtons" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0" Visibility="Collapsed">
+          <Button x:Name="AgainButton" Style="{StaticResource Main}" Click="Again_Click">Try again</Button>
+          <Button Margin="8,0,0,0" IsCancel="True" Click="Close_Click">Close</Button>
+        </StackPanel>
+      </StackPanel>
+    </Grid>
+  </DockPanel>
+</Window>
