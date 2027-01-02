@@ -3,26 +3,22 @@ using System.Text.RegularExpressions;
 namespace IconOrganizer.Core;
 
 /// <summary>A launcher that has games to install.</summary>
-/// <param name="Link">Opens the launcher's own install window, or only the game's page when <paramref name="Action"/> is something else.</param>
-public sealed partial record GameStore(string Id, string Name, string Link, string Action = "Install")
+/// <param name="Link">Opens the launcher's own install window, or only the game's page when <paramref name="Installs"/> is false.</param>
+public sealed partial record GameStore(string Id, string Name, string Link, bool Installs = true)
 {
-    /// <summary>These can't be installed on a PC, so they are only there to look at.</summary>
-    public const string Switch = "switch";
-
     public static readonly IReadOnlyList<GameStore> All =
     [
         new("steam", "Steam", "steam://install/{0}"),
-        new("gog", "GOG", "goggalaxy://openGameView/{0}", "Open"),
+        new("gog", "GOG", "goggalaxy://openGameView/{0}", Installs: false),
         new("epic", "Epic Games", "com.epicgames.launcher://apps/{0}?action=install"),
         new("amazon", "Amazon Games", "amazon-games://install/{0}"),
         new("uplay", "Ubisoft Connect", "uplay://install/{0}"),
-        new(Switch, "Nintendo Switch", "https://ec.nintendo.com/apps/{0}/{1}", "View"),
     ];
 
     public static GameStore? Get(string id) => All.FirstOrDefault(s => s.Id == id);
 
     /// <summary>The link for a game. Ids come from files of other programs, so anything odd in them is refused.</summary>
-    public string? LinkFor(string game, string country = "US") => SafeId().IsMatch(game) ? string.Format(Link, game, country) : null;
+    public string? LinkFor(string game) => SafeId().IsMatch(game) ? string.Format(Link, game) : null;
 
     [GeneratedRegex(@"^[A-Za-z0-9._-]{1,120}\z")] private static partial Regex SafeId();
 }
@@ -126,10 +122,7 @@ public sealed partial class Controller
     {
         var list = Task.Run(_windows.ReadGames);
         var installs = Task.Run(_windows.ReadInstalls);
-        var found = await list;
-        if (Data is { UseNintendo: true, Nintendo: { } nintendo })
-            found = found with { Games = [.. found.Games, .. nintendo.Games.Select(g => new Game(GameStore.Switch, g.Id, g.Name))] };
-        return (found, await installs);
+        return (await list, await installs);
     }
 
     public Task<Dictionary<string, double>> ReadInstallsAsync() => Task.Run(_windows.ReadInstalls);
@@ -137,17 +130,16 @@ public sealed partial class Controller
     /// <summary>Asks the game's launcher to install it. The launcher then asks where, and downloads it.</summary>
     public bool InstallGame(Game game)
     {
-        if (GameStore.Get(game.Store) is not { } store || store.LinkFor(game.Id, Data.Nintendo?.Country ?? "US") is not { } link) return false;
+        if (GameStore.Get(game.Store) is not { } store || store.LinkFor(game.Id) is not { } link) return false;
         try { _windows.OpenLink(link); }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Said?.Invoke($"Couldn't open {store.Name}. Is it still installed?", true);
             return false;
         }
-        if (store.Id == GameStore.Switch) return true;
         Data.Installing[game.Key] = new() { Name = game.Name, IconFile = game.IconFile, Since = _windows.Now() };
         Save();
-        Said?.Invoke(store.Action == "Install" ? $"Opening {store.Name} to install {game.Name}" : $"Opening {game.Name} in GOG Galaxy. Press Install there", false);
+        Said?.Invoke(store.Installs ? $"Opening {store.Name} to install {game.Name}" : $"Opening {game.Name} in GOG Galaxy. Press Install there", false);
         return true;
     }
 

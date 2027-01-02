@@ -639,13 +639,6 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,20,0,6">Extras</TextBlock>
-            <CheckBox x:Name="NintendoBox" Click="Nintendo_Changed">List my Nintendo Switch games too</CheckBox>
-            <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">Adds the digital games of your Nintendo Account to the Games page, to look at. Nintendo offers no official way to do this, so it can stop working, and it's at your own risk. You sign in on Nintendo's own page. The app never sees your password; it keeps the list, and a browser sign-in on this PC. Turning this off removes both.</TextBlock>
-            <StackPanel x:Name="NintendoPanel" Orientation="Horizontal" Margin="26,10,0,0">
-              <Button x:Name="NintendoButton" Click="NintendoSignIn_Click"/>
-              <TextBlock x:Name="NintendoText" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{DynamicResource Teal}"/>
-            </StackPanel>
             <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,20,0,2">Share your setup</TextBlock>
             <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8">Your groups, their rules and your theme colours in a file, for a friend or another PC. It holds nothing about your icons.</TextBlock>
             <StackPanel Orientation="Horizontal">

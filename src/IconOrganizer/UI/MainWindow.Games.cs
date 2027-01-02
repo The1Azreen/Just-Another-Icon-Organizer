@@ -72,10 +72,6 @@ public partial class MainWindow
     void FillGames()
     {
         GameIconsBox.IsChecked = Data.GameIcons;
-        NintendoBox.IsChecked = Data.UseNintendo;
-        NintendoPanel.Visibility = Seen(Data.UseNintendo);
-        NintendoButton.Content = Data.Nintendo is null ? "Sign in to Nintendo" : "Update list";
-        NintendoText.Text = Data.Nintendo is { } n ? $"{(n.Games.Count == 1 ? "1 game" : $"{n.Games.Count} games")}, updated {n.Updated:d MMM yyyy}" : "No games read yet";
     }
 
     void GameIcons_Changed(object s, RoutedEventArgs e)
@@ -83,20 +79,6 @@ public partial class MainWindow
         if (_filling) return;
         Data.GameIcons = GameIconsBox.IsChecked == true;
         _controller.Save();
-    }
-
-    async void Nintendo_Changed(object s, RoutedEventArgs e)
-    {
-        if (_filling) return;
-        await _controller.UseNintendoAsync(NintendoBox.IsChecked == true);
-    }
-
-    void NintendoSignIn_Click(object s, RoutedEventArgs e)
-    {
-        var window = new NintendoWindow(_controller.NintendoFolder) { Owner = this };
-        if (window.ShowDialog() != true || window.Library is not { } library) return;
-        _controller.SetNintendo(library);
-        Say(library.Games.Count == 0 ? "Nintendo has no digital games for this account" : $"Found {library.Games.Count} Nintendo games. They are on the Games page", false);
     }
 
     void GameSearch_Changed(object s, TextChangedEventArgs e) { if (!_filling) ListGames(); }
@@ -116,12 +98,8 @@ sealed class GameRow(Game game, double? done) : System.ComponentModel.INotifyPro
     public string Name => game.Name;
     public string Letter => game.Name[..1].ToUpperInvariant();
     public Brush Tile => DesktopMap.Frozen(Tiles[game.Name.Sum(c => c) % Tiles.Length]);
-    public string Action => _store.Action;
-    public string Hint => _store.Action switch
-    {
-        "Install" => $"Opens {_store.Name}, which asks where to install it", "Open" => "Opens the game in GOG Galaxy. Press Install there.",
-        _ => "Opens the game's page at Nintendo. It can only be played on a Switch.",
-    };
+    public string Action => _store.Installs ? "Install" : "Open";
+    public string Hint => _store.Installs ? $"Opens {_store.Name}, which asks where to install it" : "Opens the game in GOG Galaxy. Press Install there.";
     public string ActionName => $"{Action} {game.Name}";
     public Visibility ActionVisible => _done is null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ProgressVisible => _done is null ? Visibility.Collapsed : Visibility.Visible;
