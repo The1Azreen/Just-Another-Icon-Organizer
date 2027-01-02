@@ -81,6 +81,7 @@
               <RadioButton x:Name="NavAuto" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Automatic</RadioButton>
               <RadioButton x:Name="NavClean" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Clean up</RadioButton>
               <RadioButton x:Name="NavBoxes" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Desktop</RadioButton>
+              <RadioButton x:Name="NavGames" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Games</RadioButton>
               <RadioButton x:Name="NavSettings" Style="{StaticResource Nav}" GroupName="Nav" Checked="Nav_Checked">Settings</RadioButton>
             </StackPanel>
           </HeaderedContentControl>
@@ -345,6 +346,47 @@
                         <CheckBox Grid.Column="2" Margin="12,0,0,0" IsChecked="{Binding PutBack}" Visibility="{Binding PutBackVisible}" Content="{Binding PutBackText}"/>
                       </Grid>
                     </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </DockPanel>
+        </HeaderedContentControl>
+
+        <HeaderedContentControl Grid.Column="2" x:Name="GamesPage" Header="Games to install" Visibility="Collapsed" Padding="12">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,10">Games you own that aren't on this PC. Install opens the game's launcher, which asks where to put it and downloads it. When it's ready, its icon joins your other games on the desktop.</TextBlock>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+              <TextBlock VerticalAlignment="Center" Margin="0,0,8,0">Find</TextBlock>
+              <TextBox x:Name="GameSearch" Width="220" MaxLength="60" TextChanged="GameSearch_Changed" AutomationProperties.Name="Find a game"/>
+              <ComboBox x:Name="StoreBox" Width="190" Margin="12,0,0,0" DisplayMemberPath="Name" SelectionChanged="GameFilter_Changed" AutomationProperties.Name="Launcher"/>
+              <ComboBox x:Name="GameOrderBox" Width="150" Margin="12,0,0,0" SelectedIndex="0" SelectionChanged="GameFilter_Changed" AutomationProperties.Name="Order of the games">
+                <ComboBoxItem>By name</ComboBoxItem><ComboBoxItem>Last played</ComboBoxItem><ComboBoxItem>Most played</ComboBoxItem>
+              </ComboBox>
+              <TextBlock x:Name="GameCount" VerticalAlignment="Center" Margin="14,0,0,0" Foreground="{DynamicResource Teal}"/>
+            </WrapPanel>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+              <Button DockPanel.Dock="Left" Click="LookForGames_Click">Look again</Button>
+              <CheckBox x:Name="GameIconsBox" Margin="20,0,0,0" VerticalAlignment="Center" Click="GameIcons_Changed">Add a desktop icon when a Steam game is ready</CheckBox>
+            </DockPanel>
+            <Grid>
+              <TextBlock x:Name="NoGames" Style="{StaticResource Hint}" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"/>
+              <ListBox x:Name="GameList" Focusable="False">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" MinWidth="96" Margin="8,0,0,0" Click="InstallGame_Click" Content="{Binding Action}" ToolTip="{Binding Hint}" Visibility="{Binding ActionVisible}" AutomationProperties.Name="{Binding ActionName}"/>
+                      <TextBlock DockPanel.Dock="Right" Margin="8,0,6,0" VerticalAlignment="Center" Text="{Binding Progress}" Visibility="{Binding ProgressVisible}" Foreground="{DynamicResource Teal}"/>
+                      <Grid Width="28" Height="28" Margin="0,0,10,0">
+                        <Rectangle Fill="{Binding Tile}"/>
+                        <TextBlock Text="{Binding Letter}" Style="{StaticResource Bold}" Foreground="#141414" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Image Source="{Binding Image, Mode=OneTime}" Stretch="UniformToFill"/>
+                      </Grid>
+                      <StackPanel>
+                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Strong}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding About}" FontSize="15" Foreground="{DynamicResource Teal}" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                    </DockPanel>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>

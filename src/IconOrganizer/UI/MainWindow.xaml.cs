@@ -45,6 +45,7 @@ public partial class MainWindow : Window
         _controller.Changed += Fill;
         _controller.Said += Say;
         _clock.Tick += (_, _) => ShowClock();
+        _gameTimer.Tick += GameTimer_Tick;
         _deleteReset.Tick += (_, _) => ResetDelete();
         IsVisibleChanged += (_, _) => UpdateAnimation();
         StateChanged += (_, _) =>
@@ -162,6 +163,7 @@ public partial class MainWindow : Window
             FillGroupPage();
             FillBoxes();
             FillDesktop();
+            FillGames();
             FillTheme();
             UnusedBox.SelectedItem = UnusedBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == Data.UnusedMonths.ToString()) ?? UnusedBox.Items[0];
             LooseBox.SelectedItem = LooseBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == Data.LooseDays.ToString()) ?? LooseBox.Items[2];
@@ -280,11 +282,14 @@ public partial class MainWindow : Window
         AutoPage.Visibility = If(NavAuto.IsChecked);
         CleanPage.Visibility = If(NavClean.IsChecked);
         BoxesPage.Visibility = If(NavBoxes.IsChecked);
+        GamesPage.Visibility = If(NavGames.IsChecked);
+        _gameTimer.IsEnabled = NavGames.IsChecked == true;
         SettingsPage.Visibility = If(NavSettings.IsChecked);
         StopDrawing();
         DrawMap();
         if (NavAuto.IsChecked == true) _ = LoadAppsAsync();
         if (NavClean.IsChecked == true) LookAround();
+        if (NavGames.IsChecked == true) _ = LoadGamesAsync();
     }
 
     /// <summary>Greys out everything that moves icons until the current move is done.</summary>

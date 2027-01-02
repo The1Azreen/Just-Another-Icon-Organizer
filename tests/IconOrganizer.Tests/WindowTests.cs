@@ -9,6 +9,21 @@ namespace IconOrganizer.Tests;
 
 public class WindowTests
 {
+    static void ListGames(MainWindow window)
+    {
+        ((System.Windows.Controls.RadioButton)window.FindName("NavGames")).IsChecked = true;
+        window.ShowGames(new([new("steam", "10", "Tiny Kingdoms") { Minutes = 90 }, new("gog", "5", "Ghost Train") { Picture = @"C:\none.jpg" }, new("steam", "11", "Here")], []),
+            new() { ["steam:11"] = 1, ["steam:10"] = 0.5 });
+        window.UpdateLayout();
+        var list = (System.Windows.Controls.ListBox)window.FindName("GameList");
+        Assert.Equal(["Tiny Kingdoms", "Ghost Train"], list.Items.Cast<GameRow>().Select(r => r.Name));
+        Assert.Equal(("Installing 50%", Visibility.Collapsed), (((GameRow)list.Items[0]).Progress.Replace(" %", "%"), ((GameRow)list.Items[0]).ActionVisible));
+        ((System.Windows.Controls.TextBox)window.FindName("GameSearch")).Text = "ghost";
+        Assert.Equal("Open", Assert.Single(list.Items.Cast<GameRow>()).Action);
+        Assert.Equal(3, ((System.Windows.Controls.ComboBox)window.FindName("StoreBox")).Items.Count);
+        ((System.Windows.Controls.TextBox)window.FindName("GameSearch")).Text = "";
+    }
+
     static void DrawBoxes(Theme theme)
     {
         static Color At(System.Windows.Media.Imaging.BitmapSource picture, int x, int y)
@@ -66,6 +81,7 @@ public class WindowTests
                 EditAGroup(window, controller);
                 UseTheDesktopPage(window, controller);
                 TidyFiles(window, folder);
+                ListGames(window);
                 ShowAFolder(controller, folder);
                 var launcher = new Launcher(controller) { Opacity = 0, ShowActivated = false };
                 launcher.Show();
@@ -81,7 +97,7 @@ public class WindowTests
                     Assert.Equal(Themes.All[0].Colors.Keys.Order(), theme.Colors.Keys.Order());
                     Themes.Apply(theme.Id);
                     DrawBoxes(theme);
-                    foreach (var page in new[] { "NavPresets", "NavSort", "NavScreens", "NavAuto", "NavClean", "NavBoxes", "NavSettings" })
+                    foreach (var page in new[] { "NavPresets", "NavSort", "NavScreens", "NavAuto", "NavClean", "NavBoxes", "NavGames", "NavSettings" })
                     {
                         ((System.Windows.Controls.RadioButton)window.FindName(page)).IsChecked = true;
                         window.UpdateLayout();

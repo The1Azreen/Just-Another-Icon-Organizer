@@ -77,6 +77,10 @@ public sealed class AppData
     public int LooseDays { get; set; } = 30;
     /// <summary>Files that were moved off the desktop, newest last.</summary>
     public List<FileMove> Moved { get; set; } = [];
+    /// <summary>Games whose install was started here and that aren't ready yet, by key.</summary>
+    public Dictionary<string, GameWait> Installing { get; set; } = [];
+    /// <summary>Put a Steam game on the desktop when its install is done.</summary>
+    public bool GameIcons { get; set; } = true;
     /// <summary>Icons that sorting and presets leave where they are, by key.</summary>
     public HashSet<string> Pinned { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<Trigger> Triggers { get; set; } = [];
