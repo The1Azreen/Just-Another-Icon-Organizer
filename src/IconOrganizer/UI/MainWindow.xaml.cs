@@ -159,6 +159,7 @@ public partial class MainWindow : Window
             TrayBox.IsChecked = Data.CloseToTray;
             AnimateBox.IsChecked = Data.Animate;
             UpdatesBox.IsChecked = Data.CheckUpdates;
+            WeeklyBox.IsChecked = Data.WeeklyBackup;
             FillGroupPage();
             FillBoxes();
             FillDesktop();
@@ -262,7 +263,8 @@ public partial class MainWindow : Window
         HistoryPanel.Visibility = _picked is null ? Visibility.Collapsed : Visibility.Visible;
         if (_picked is null) return;
         HistoryPanel.Header = $"Layout from {_picked.SavedAt:d MMM HH:mm}";
-        HistoryMap.Show(_picked.Setup, _picked.Icons.Select(i =>
+        var behind = _controller.BehindTabs();
+        HistoryMap.Show(_picked.Setup, _picked.Icons.Where(i => !behind.Contains(i.Key)).Select(i =>
             new MapIcon(i.Key, i.Name, i.Pos, _controller.Images.GetValueOrDefault(i.Key), null, "")).ToList(), _controller.Desktop.IconSize);
     }
 
@@ -448,6 +450,7 @@ public partial class MainWindow : Window
         Data.CloseToTray = TrayBox.IsChecked == true;
         Data.Animate = AnimateBox.IsChecked == true;
         Data.CheckUpdates = UpdatesBox.IsChecked == true;
+        Data.WeeklyBackup = WeeklyBox.IsChecked == true;
         if (s == AutostartBox) Autostart.Enabled = AutostartBox.IsChecked == true;
         _controller.Save();
         UpdateAnimation();

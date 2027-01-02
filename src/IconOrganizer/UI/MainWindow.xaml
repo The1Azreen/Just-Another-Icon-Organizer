@@ -470,7 +470,37 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Style="{StaticResource Hint}" Margin="0,12,0,0">While a group is rolled up, Explorer's "Align icons to grid" is off, because it would pull the icons back. It returns to how it was when the last group is open again. Closing this app brings every icon back, and the next start rolls the groups up again.</TextBlock>
+            <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,20,0,2">Boxes with tabs</TextBlock>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8">Two or more groups share one box. Click a tab on the desktop to see its icons, and the open tab to roll the box up. Ticking a group moves its icons right away; Undo puts them back.</TextBlock>
+            <ItemsControl x:Name="TabList" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource PanelHover}" BorderThickness="2" Padding="10,8,10,4" Margin="0,0,0,8">
+                    <StackPanel>
+                      <DockPanel Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Click="RemoveTabs_Click">Remove</Button>
+                        <TextBlock Text="{Binding State}" FontSize="16" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                      </DockPanel>
+                      <ItemsControl ItemsSource="{Binding Groups}" Focusable="False">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <CheckBox IsChecked="{Binding Show, Mode=OneWay}" Margin="0,0,8,6" Click="Tab_Click">
+                              <DockPanel>
+                                <Rectangle Width="12" Height="12" Fill="{Binding Color}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Name}" FontSize="16" TextTrimming="CharacterEllipsis"/>
+                              </DockPanel>
+                            </CheckBox>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button x:Name="AddTabsButton" HorizontalAlignment="Left" Click="AddTabs_Click">Add a box with tabs</Button>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,12,0,0">While a group is rolled up or behind a tab, Explorer's "Align icons to grid" is off, because it would pull the icons back. It returns to how it was when the last group is open again. Closing this app brings every icon back, and the next start rolls the groups up again.</TextBlock>
             </StackPanel>
           </StackPanel>
           </ScrollViewer>
@@ -597,6 +627,14 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,20,0,2">Backup</TextBlock>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8">Everything in one file: presets with their wallpapers, the layouts of your screens, groups, pages, boxes and settings. It holds the names and folders of your icons, so keep it to yourself.</TextBlock>
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="BackUpButton" Click="BackUp_Click">Back up</Button>
+              <Button x:Name="RestoreButton" Margin="8,0,0,0" Click="Restore_Click">Restore a backup</Button>
+            </StackPanel>
+            <CheckBox x:Name="WeeklyBox" Margin="0,12,0,0" Click="Setting_Changed">Keep a copy every week</CheckBox>
+            <TextBlock Style="{StaticResource Hint}" Margin="26,4,0,0">The last five are in the folder "backups" in the data folder. Save a backup somewhere else too, in case something happens to this PC.</TextBlock>
             <TextBlock Style="{StaticResource Bold}" Foreground="{DynamicResource Strong}" Margin="0,20,0,2">Share your setup</TextBlock>
             <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8">Your groups, their rules and your theme colours in a file, for a friend or another PC. It holds nothing about your icons.</TextBlock>
             <StackPanel Orientation="Horizontal">

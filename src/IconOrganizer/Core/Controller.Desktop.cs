@@ -5,7 +5,12 @@ public sealed partial class Controller
 {
     public IconPage? CurrentPage => Data.Pages.FirstOrDefault(p => p.Id == Data.Page);
 
-    bool IsOnPage(string key, IconPage? page) => page is null || IsPinned(key) || page.Groups.Contains(CategoryOf(key) ?? Category.Other);
+    /// <summary>Tells which icons are to be seen on a page, with the tabs that are open now.</summary>
+    Func<string, bool> IsOnPage(IconPage? page)
+    {
+        var behind = BehindTabs(page);
+        return key => !behind.Contains(key) && (page is null || IsPinned(key) || page.Groups.Contains(CategoryOf(key) ?? Category.Other));
+    }
 
     /// <summary>The desktop without the icons that the page leaves out.</summary>
     DesktopSnapshot OnPage(DesktopSnapshot desktop)
@@ -51,16 +56,27 @@ public sealed partial class Controller
         try
         {
             Desktop = await _shell.Run(ReadDesktop);
-            await ClassifyAsync();
+            if (Desktop.Icons.Any(i => !Kinds.ContainsKey(i.Key))) await ClassifyAsync();
             var rolled = Data.Rolled;
-            var hide = Desktop.Icons.Select(i => i.Key).Where(k => !IsOnPage(k, page)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var onPage = IsOnPage(page);
+            var behind = BehindTabs(page);
+            var hide = Desktop.Icons.Select(i => i.Key).Where(k => !onPage(k)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var leaving = hide.Where(k => !IsAway(k)).ToList();
+            var tuckIn = hide.Where(k => behind.Contains(k) && !IsAway(k)).ToList();
             List<string> back;
-            lock (rolled) back = !rolled.Parked ? [] : rolled.Paged.Where(k => !hide.Contains(k)).ToList();
-            await _shell.Run(() => { PutAway(hide, paged: true); return true; });
+            var swap = rolled.Parked;  // "Align icons to grid" is off already, so both can go in one move
+            lock (rolled)
+            {
+                back = !rolled.Parked ? [] : rolled.Paged.Where(k => !hide.Contains(k)).ToList();
+                // A rolled up group opens when its tab is clicked again.
+                if (rolled.Parked) rolled.Paged.UnionWith(behind.Where(rolled.Home.ContainsKey));
+            }
+            await _shell.Run(() => { PutAway(hide, paged: true, Desktop); TuckIn(tuckIn); return true; });
             (Data.Page, rolled.SetupKey) = (page?.Id, Setup.Key);
             Save();  // before anything moves, so the places aren't lost if the app is stopped now
             await _shell.Run(() =>
             {
+                if (swap && back.Count > 0) { BringBack(back, forget: true, Desktop, leaving); return true; }
                 if (hide.Count > 0) Park();
                 if (back.Count > 0) BringBack(back, forget: true);
                 return true;

@@ -28,6 +28,7 @@ public class WindowTests
         foreach (var look in Enum.GetValues<BoxLook>())
         {
             Assert.InRange(BoxArt.Label(new BoxStyle { Look = look }, games, true, 150, 2).PixelWidth, 60, 150);
+            Assert.InRange(BoxArt.Label(new BoxStyle { Look = look }, games, false, 150, 2, closed: true).PixelWidth, 50, 150);
             BoxArt.Frame(new BoxStyle { Look = look }, games, 8, 8, 2);  // too small for a frame
         }
     }
@@ -66,6 +67,7 @@ public class WindowTests
                 EditAGroup(window, controller);
                 UseTheDesktopPage(window, controller);
                 TidyFiles(window, folder);
+                RestoreFromTheWindow(window, controller, folder);
                 ShowAFolder(controller, folder);
                 var launcher = new Launcher(controller) { Opacity = 0, ShowActivated = false };
                 launcher.Show();
@@ -201,6 +203,50 @@ public class WindowTests
         box.Name = "Win";
         Assert.Equal("Win", controller.Data.Folders[0].Title);
         controller.RemoveFolder(controller.Data.Folders[0]);
+        MakeTabs(window, controller);
+    }
+
+    static void MakeTabs(MainWindow window, Controller controller)
+    {
+        ((System.Windows.Controls.RadioButton)window.FindName("TabBoxes")).IsChecked = true;
+        controller.Data.ShowBoxes = true;
+        Click(window, "AddTabsButton");
+        window.UpdateLayout();
+        var list = (System.Windows.Controls.ItemsControl)window.FindName("TabList");
+        TabsRow Row() => Assert.IsType<TabsRow>(Assert.Single(list.Items));
+        foreach (var (name, state) in new[] { ("Games", "Tick one more group"), ("Internet", "Games | Internet") })
+        {
+            var check = Find<System.Windows.Controls.CheckBox>(list).Single(c => c.DataContext is TabRow r && r.Name == name);
+            check.IsChecked = true;
+            check.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            for (var i = 0; i < 300 && Row().State != state; i++) Pump(window);
+            window.UpdateLayout();
+            Assert.Equal(state, Row().State);
+            Assert.True(Row().Groups.Single(g => g.Name == name).Show);
+        }
+        Assert.NotNull(controller.Data.Tabs.Single().Place);
+    }
+
+    static IEnumerable<T> Find<T>(DependencyObject from) where T : DependencyObject =>
+        Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(from)).Select(i => VisualTreeHelper.GetChild(from, i)).SelectMany(c => Find<T>(c).Concat(c is T t ? [t] : []));
+
+    static void Pump(MainWindow window)
+    {
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => frame.Continue = false);
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+        Thread.Sleep(10);
+    }
+
+    static void RestoreFromTheWindow(MainWindow window, Controller controller, string folder)
+    {
+        controller.Data.Theme = "nier";
+        controller.BackUp(Path.Combine(folder, "all.zip"));
+        controller.Data.Theme = "";
+        var work = window.RestoreAsync(Path.Combine(folder, "all.zip"), moveIcons: true);
+        for (var i = 0; i < 300 && !work.IsCompleted; i++) Pump(window);
+        Assert.True(work.IsCompletedSuccessfully);
+        Assert.Equal("nier", Themes.Current.Id);
     }
 
     static void TidyFiles(MainWindow window, string folder)

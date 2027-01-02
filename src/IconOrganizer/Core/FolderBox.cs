@@ -36,6 +36,16 @@ public sealed partial class Controller
     /// <summary>Parts of the desktop where icons would be covered.</summary>
     List<Box> Covered => Data.Folders.Select(f => f.Bounds(Setup)).OfType<Box>().ToList();
 
+    /// <summary>The same, and the boxes that groups with tabs share.</summary>
+    List<Box> CoveredAndTabs
+    {
+        get
+        {
+            var board = new Board(Setup, Desktop.Spacing, Desktop.IconSize);
+            return [.. Covered, .. TabPlaces().Select(t => TabPlanner.Bounds(t.Place, board.GridOf(t.Place.ScreenId)!))];
+        }
+    }
+
     /// <summary>Puts a new box in the middle of the main screen.</summary>
     public FolderBox AddFolder(string folder)
     {

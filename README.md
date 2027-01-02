@@ -35,11 +35,13 @@ Uninstalling keeps your presets and settings in `%APPDATA%\JustAnotherIconOrgani
 - **Desktop pages.** Show only some groups at a time, such as Work or Games, and flip between pages with a keyboard shortcut, the menu next to the clock or the quick launcher. Icons keep their places, and pinned icons are on every page.
 - **Folder boxes.** Show what is in a folder, such as Downloads, in a box on the desktop. Open files from it, drag files in and out, and roll it up by clicking its title.
 - **Boxes around groups.** Optional labelled boxes around each group, drawn on the desktop itself. Click a box's label to roll the group up and hide its icons, and again to bring them back. Drag the label to move the whole group; other icons make room. A rolled up group can also open while the mouse rests on it. The boxes match the theme, or are plain in a colour you choose. You also choose how see-through they are, where the label goes and which groups get one.
+- **Boxes with tabs.** Let several groups share one box, such as games and launchers, and click a tab to change between them. The icons of the other tabs are away until you open theirs. Sorting and presets fill the box for every tab, and dragging a tab moves the whole box.
 - **Hide every icon.** With a keyboard shortcut, or by double-clicking an empty spot of the desktop if you turn that on.
 - **Quick launcher.** Press a keyboard shortcut, type part of a name and press Enter. It finds your desktop icons, the programs in the Start menu, and your presets and pages. It also does sums: type `12*(3+4)`, and Enter copies the answer.
 - **Keyboard shortcuts** for sorting, undo, the quick launcher, opening the window, hiding icons, and each preset and page. Choose them in Settings.
 - **Themes.** The site's night sky, and looks based on its shrine pages: Velvet Room, Persona 3, 4 and 5, and NieR. Or pick your own colours, and use another theme in the evening.
 - **New icons join their group.** When something new lands on the desktop, it moves next to other icons of its kind, wherever those are. Icons you drag, rename or have set to "Leave alone" aren't touched. You can turn this off in Settings.
+- **Backup.** Save everything to one file: presets with their wallpapers, the layouts of your screens, groups, pages, boxes and settings. Restore it on this PC or another one, with or without moving your icons. The app also keeps a small copy every week.
 - **Share your setup.** Export your groups, their rules and your theme colours to a file for a friend or another PC. It holds nothing about your icons.
 - **New versions.** Once a day the app asks GitHub for the number of the latest version and shows a button when there is a newer one. Nothing about you is sent, and you can turn it off in Settings.
 - **Undo** for your last ten changes. Automatic switches have their own few steps, so they don't push yours out.
@@ -86,6 +88,10 @@ These show a made-up desktop with sample icons.
 The boxes match the theme. Here are NieR, Night sky, Persona 5 and Persona 4:
 
 ![Four boxes with the same icons, each in the look of a theme](docs/screenshots/box-themes.png)
+
+**A box with tabs**, in the same themes:
+
+![Four boxes with the tabs Games, Launchers and Music](docs/screenshots/box-tabs.png)
 
 **The quick launcher:**
 
@@ -148,7 +154,7 @@ To publish a version, push a tag: `git tag v1.2.0` and `git push origin v1.2.0`.
 ## Good to know
 
 - Applying a layout turns off Explorer's *Auto arrange icons*, because that setting would undo it.
-- Data is in `%APPDATA%\JustAnotherIconOrganizer\data.json`, with the previous version next to it as `data.json.bak`.
+- Data is in `%APPDATA%\JustAnotherIconOrganizer\data.json`, with the previous version next to it as `data.json.bak` and weekly copies in the folder `backups`.
 - After a screen change it waits about four seconds for things to settle, and it waits for fullscreen games to end.
 - If Explorer restarts and shuffles the icons, the app puts them back.
 - A shortcut that is deleted and later created again, as some updates do, returns to its old place if that is still free. Places are kept for 90 days.

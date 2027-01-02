@@ -40,7 +40,9 @@ public partial class MainWindow
 
         var groups = Data.AllGroups.ToDictionary(g => g.Id);
         var other = Data.GroupOf(Category.Other);
-        var icons = _controller.Desktop.Icons.Select(i =>
+        // Icons behind a tab are in the same spots as those of the open one.
+        var behind = _controller.BehindTabs();
+        var icons = _controller.Desktop.Icons.Where(i => !behind.Contains(i.Key)).Select(i =>
         {
             var category = _controller.Kinds.TryGetValue(i.Key, out var k) ? groups.GetValueOrDefault(k.Category, other) : other;
             return new MapIcon(i.Key, i.Name, plan.GetValueOrDefault(i.Key, i.Pos), _controller.Images.GetValueOrDefault(i.Key),
@@ -56,7 +58,10 @@ public partial class MainWindow
     {
         var board = new Board(_controller.Setup, _controller.Desktop.Spacing, _controller.Desktop.IconSize);
         var result = new List<MapArea>();
-        foreach (var pref in Data.Sort.Categories.Where(c => c is { Skip: false, Area: not null }))
+        var tabs = _controller.FindTabs();
+        foreach (var box in tabs)
+            result.Add(new(string.Join(", ", box.Box.Groups.Select(g => Data.GroupOf(g).Name)), TabPlanner.Bounds(box.Place, board.GridOf(box.Place.ScreenId)!), DesktopMap.Frozen(Data.GroupOf(box.Shown).Color)));
+        foreach (var pref in Data.Sort.Categories.Where(c => c is { Skip: false, Area: not null } && !tabs.Any(t => t.Box.Groups.Contains(c.Id))))
         {
             if (board.GridOf(pref.Area!.ScreenId) is not { } grid || pref.Area.Cells(grid).ToList() is not { Count: > 0 } cells) continue;
             Box a = grid.CellBox(new(cells.Min(c => c.Col), cells.Min(c => c.Row))), b = grid.CellBox(new(cells.Max(c => c.Col), cells.Max(c => c.Row)));
@@ -73,7 +78,8 @@ public partial class MainWindow
         var plan = Plan();
         var desktop = _controller.Desktop with { Icons = _controller.Desktop.Icons.Select(i => i with { Pos = plan.GetValueOrDefault(i.Key, i.Pos) }).ToList() };
         var result = desktop.Icons.ToDictionary(i => i.Key, i => i.Pos, StringComparer.OrdinalIgnoreCase);
-        var moves = PlanEditor.Drop(desktop, key, at, _controller.Setup);
+        var behind = _controller.BehindTabs();
+        var moves = PlanEditor.Drop(desktop with { Icons = desktop.Icons.Where(i => !behind.Contains(i.Key)).ToList() }, key, at, _controller.Setup);
         if (desktop.Icons.FirstOrDefault(i => moves.ContainsKey(i.Key) && _controller.IsPinned(i.Key)) is { } pinned)
         {
             Say($"\"{pinned.Name}\" is pinned. Right-click it to let it go first", false);
@@ -147,6 +153,7 @@ public partial class MainWindow
         var plan = Plan();
         var found = _controller.Desktop.Icons.Where(i => DesktopMap.Matches(i.Name, find)).ToList();
         if (found.Count != 1) { Say(found.Count == 0 ? $"No icon is called \"{find}\"" : $"{found.Count} icons match", false); return; }
+        if (_controller.BehindTabs().Contains(found[0].Key)) { Say($"{found[0].Name}: behind the tab {Data.GroupOf(_controller.CategoryOf(found[0].Key)).Name}", false); return; }
         var grid = new Board(_controller.Setup, _controller.Desktop.Spacing, _controller.Desktop.IconSize).GridAt(plan.GetValueOrDefault(found[0].Key, found[0].Pos));
         var cell = grid.CellOf(plan.GetValueOrDefault(found[0].Key, found[0].Pos));
         Say($"{found[0].Name}: {grid.Screen.Name}, column {cell.Col + 1}, row {cell.Row + 1}", false);

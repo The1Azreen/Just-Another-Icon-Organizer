@@ -26,6 +26,7 @@ public sealed partial class Controller
         foreach (var key in Data.Overrides.Where(o => o.Value == group.Id).Select(o => o.Key).ToList()) Data.Overrides.Remove(key);
         Data.Boxes.Hidden.Remove(group.Id);
         foreach (var page in Data.Pages) page.Groups.Remove(group.Id);
+        foreach (var box in Data.Tabs.Where(t => t.Groups.Remove(group.Id) && t.Groups.Count < 2)) box.Place = null;
         Said?.Invoke($"Deleted the group \"{group.Name}\"", false);
         GroupsChanged();
     }

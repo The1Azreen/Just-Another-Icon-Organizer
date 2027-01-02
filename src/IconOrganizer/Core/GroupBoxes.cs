@@ -3,6 +3,9 @@ namespace IconOrganizer.Core;
 /// <summary>A box around icons of one group, in screen coordinates.</summary>
 public sealed record GroupBox(string ScreenId, string Category, Box Bounds)
 {
+    /// <summary>The groups that share this box; <see cref="Category"/> is the one in it now.</summary>
+    public IReadOnlyList<string>? Tabs { get; init; }
+
     /// <summary>The group's icons inside the box.</summary>
     public List<string> Icons(DesktopSnapshot desktop, Func<string, string?> categoryOf) =>
         desktop.Icons.Where(i => Bounds.Contains(i.Pos) && categoryOf(i.Key) == Category).Select(i => i.Key).ToList();

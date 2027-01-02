@@ -55,14 +55,33 @@ public sealed partial class Controller
         if (!await ApplyByHandAsync(() =>
             {
                 result = GroupMover.Plan(OnPage(Desktop), box, box.Icons(OnPage(Desktop), CategoryOf), by, Setup, IsPinned, Covered);
-                return new Placement(result.Targets, 0, 0, true);
-            }, $"Moved {name}")) return;
+                var plan = new Placement(result.Targets, 0, 0, true);
+                if (box.Tabs is null || Data.Tabs.FirstOrDefault(t => t.Groups.Contains(box.Category)) is not { } shared) return plan;
+                MoveBehindTabs(shared, box, result);
+                shared.Place = result.NewPlace;
+                return IntoTabs(plan);
+            }, box.Tabs is null ? $"Moved {name}" : "Moved the box with tabs")) return;
+        if (box.Tabs is not null) return;
         if (Data.Sort.Categories.FirstOrDefault(c => c.Id == box.Category) is not { Area: { } area } pref || area.ScreenId != box.ScreenId) return;
         if (new Board(Setup, Desktop.Spacing, Desktop.IconSize).GridOf(area.ScreenId) is not { } grid || !area.Cells(grid).Any(c => box.Bounds.Contains(grid.PosOf(c)))) return;
         if (Data.Undo.Count > 0) _movedAreas.Add((Data.Undo[^1], pref.Id, area));
         pref.Area = result!.NewPlace;
         Save();
         Changed?.Invoke();
+    }
+
+    /// <summary>The groups behind the other tabs come along, each icon to the same spot in the box as before.</summary>
+    void MoveBehindTabs(TabBox shared, GroupBox box, GroupMover.Result result)
+    {
+        var board = new Board(Setup, Desktop.Spacing, Desktop.IconSize);
+        if (board.GridOf(box.ScreenId) is not { } from || board.GridOf(result.NewPlace.ScreenId) is not { } to) return;
+        Cell old = from.CellUnder(new(box.Bounds.X + 1, box.Bounds.Y + 1));
+        int left = (int)Math.Round(result.NewPlace.X * to.Cols), top = (int)Math.Round(result.NewPlace.Y * to.Rows);
+        foreach (var icon in Desktop.Icons.Where(i => CategoryOf(i.Key) is { } c && c != box.Category && shared.Groups.Contains(c) && !IsPinned(i.Key) && box.Bounds.Contains(i.Pos)))
+        {
+            var cell = from.CellOf(icon.Pos);
+            result.Targets[icon.Key] = to.PosOf(new(Math.Clamp(left + cell.Col - old.Col, 0, to.Cols - 1), Math.Clamp(top + cell.Row - old.Row, 0, to.Rows - 1)));
+        }
     }
 
     void MoveAreaBack(Layout undone)

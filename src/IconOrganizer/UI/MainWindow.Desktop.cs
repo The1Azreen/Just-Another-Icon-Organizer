@@ -38,8 +38,24 @@ public partial class MainWindow
         }
         if (Differs(PageList, $"{Data.Page}/{string.Join("|", Data.Pages.Select(p => p.Id + p.Name))}/{string.Join("|", Data.VisibleGroups)}"))
             PageList.ItemsSource = Data.Pages.Select(p => new PageRow(p, p.Id == Data.Page, Data.VisibleGroups, PageChanged, PageRenamed)).ToList();
+        if (Differs(TabList, $"{string.Join("|", Data.Tabs.Select(t => t.Id + string.Join(",", t.Groups) + Away(t)))}/{string.Join("|", Data.VisibleGroups)}"))
+            TabList.ItemsSource = Data.Tabs.Select(t => new TabsRow(t, Away(t), Data.VisibleGroups)).ToList();
+        bool Away(TabBox t) => t.Place is { } place && _controller.Setup.Screens.All(s => s.Id != place.ScreenId);
         if (Differs(FolderList, string.Join("|", Data.Folders.Select(f => $"{f.Id}{f.Title}{f.NewestFirst}{f.Bounds(_controller.Setup) is null}"))))
             FolderList.ItemsSource = Data.Folders.Select(f => new FolderRow(f, f.Bounds(_controller.Setup) is not null, FolderChanged)).ToList();
+    }
+
+    // ---- Boxes with tabs ----
+
+    void AddTabs_Click(object s, RoutedEventArgs e) => _controller.AddTabs();
+    async void RemoveTabs_Click(object s, RoutedEventArgs e) { if ((s as FrameworkElement)?.DataContext is TabsRow row) await Busy(() => _controller.RemoveTabsAsync(row.Box)); }
+
+    async void Tab_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as FrameworkElement)?.DataContext is not TabRow row) return;
+        await Busy(() => _controller.SetTabAsync(row.Box, row.Id, !row.Show));
+        TabList.Tag = null;  // the ticks have to match also when it didn't work out
+        Fill();
     }
 
     // ---- Pages ----
@@ -207,6 +223,48 @@ public partial class MainWindow
 
     void ShowLooseFile_Click(object s, RoutedEventArgs e) { if ((s as FrameworkElement)?.DataContext is LooseRow row) Process.Start("explorer.exe", $"/select,\"{row.File.Path}\"")?.Dispose(); }
 
+    // ---- Backup ----
+
+    void BackUp_Click(object s, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog { Filter = "Backup|*.zip", FileName = $"Icon backup {DateTime.Now:yyyy-MM-dd}.zip" };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            _controller.BackUp(dialog.FileName);
+            Say("Saved everything to your backup", false);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Say($"Couldn't save the backup: {error.Message}", true); }
+    }
+
+    async void Restore_Click(object s, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "Backup|*.zip" };
+        if (Directory.Exists(_controller.BackupFolder)) dialog.InitialDirectory = _controller.BackupFolder;
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            var (data, made) = Backup.Read(dialog.FileName);
+            var answer = MessageBox.Show(this, $"This backup is from {made:d MMMM yyyy, HH:mm} and has {data.Presets.Count} {(data.Presets.Count == 1 ? "preset" : "presets")} and {data.Groups.Count} of your own groups.\n\n"
+                + "It replaces everything in the app. What you have now is kept in the folder \"backups\" first.\n\nAlso move your icons to where they were then?",
+                Title, MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
+            if (answer == MessageBoxResult.Cancel) return;
+            await RestoreAsync(dialog.FileName, answer == MessageBoxResult.Yes);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException) { Say($"Couldn't restore: {error.Message}", true); }
+    }
+
+    internal async Task RestoreAsync(string file, bool moveIcons)
+    {
+        await Busy(() => _controller.RestoreAsync(file, moveIcons));
+        _edits = null;
+        Themes.SetMine(Data.MyColors);
+        Themes.Apply(Themes.IdAt(Data, TimeOnly.FromDateTime(DateTime.Now)));
+        UpdateAnimation();
+        Fill();
+        RegisterHotkeys();
+    }
+
     // ---- Sharing a setup ----
 
     void ExportSetup_Click(object s, RoutedEventArgs e)
@@ -262,6 +320,24 @@ sealed class PageRow(IconPage page, bool shown, IReadOnlyList<Category> groups, 
             renamed();
         }
     }
+}
+
+/// <summary>A box with tabs on the Desktop page's list.</summary>
+sealed class TabsRow(TabBox box, bool away, IReadOnlyList<Category> groups)
+{
+    public TabBox Box => box;
+    public string State => box.Groups.Count switch { 0 => "Tick at least two groups", 1 => "Tick one more group", _ when away => "Its screen is away",
+        _ => string.Join(" | ", box.Groups.Select(id => groups.FirstOrDefault(g => g.Id == id)?.Name).OfType<string>()) };
+    public List<TabRow> Groups { get; } = groups.Where(g => g.Id != Category.Other).Select(g => new TabRow(g, box)).ToList();
+}
+
+sealed class TabRow(Category group, TabBox box)
+{
+    public TabBox Box => box;
+    public string Id => group.Id;
+    public string Name => group.Name;
+    public Brush Color { get; } = DesktopMap.Frozen(group.Color);
+    public bool Show { get; } = box.Groups.Contains(group.Id);
 }
 
 sealed class PageGroupRow(Category group, IconPage page, Action<IconPage> changed)

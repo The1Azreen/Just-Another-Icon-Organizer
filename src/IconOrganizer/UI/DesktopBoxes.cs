@@ -53,22 +53,33 @@ sealed class DesktopBoxes : IDisposable
         if (_dragging) return;
         var boxes = (DesktopLayer.IconsVisible ? _controller.FindBoxes(desktop) : [])
             .Select(b => (Box: b, Rolled: b.Icons(desktop, _controller.CategoryOf).Any(_controller.IsRolled))).ToList();
-        var state = $"{string.Join("|", boxes.Select(b => (b, _controller.Data.GroupOf(b.Box.Category))))}/{Style.OpenOnHover}/{BoxArt.State(Style)}";
+        var state = $"{string.Join("|", boxes.Select(b => (b, string.Join(",", TabsOf(b.Box).Select(_controller.Data.GroupOf)))))}/{Style.OpenOnHover}/{BoxArt.State(Style)}";
         if (state == _drawn) return;
         _drawn = state;
 
         var open = boxes.Where(b => !b.Rolled).ToList();
-        var labelled = Style.Label == BoxLabel.None ? [] : boxes;
+        // Without its labels a box with tabs couldn't be used.
+        var labelled = boxes.Where(b => b.Box.Tabs is not null || Style.Label != BoxLabel.None).ToList();
         Resize(_frames, open.Count, clickThrough: true);
-        Resize(_labels, labelled.Count, clickThrough: false);
+        Resize(_labels, labelled.Sum(b => TabsOf(b.Box).Count), clickThrough: false);
+        var used = 0;
+        var wide = new Dictionary<GroupBox, int>();
+        foreach (var (box, rolled) in labelled)
+        {
+            var windows = _labels.GetRange(used, TabsOf(box).Count);
+            used += windows.Count;
+            wide[box] = ShowLabels(windows, box, rolled, open.FindIndex(o => ReferenceEquals(o.Box, box)) is >= 0 and var f ? _frames[f] : null);
+        }
         for (var i = 0; i < open.Count; i++)
         {
-            var b = open[i].Box.Bounds;
-            _frames[i].Show(BoxArt.Frame(Style, _controller.Data.GroupOf(open[i].Box.Category), b.W, b.H, Scale(open[i].Box)), b.X, b.Y);
+            var (box, b) = (open[i].Box, open[i].Box.Bounds);
+            var foot = box.Tabs is null || wide[box] < b.W - 70 * Scale(box);
+            _frames[i].Show(BoxArt.Frame(Style, _controller.Data.GroupOf(box.Category), b.W, b.H, Scale(box), foot), b.X, b.Y);
         }
-        for (var i = 0; i < labelled.Count; i++) ShowLabel(_labels[i], labelled[i].Box, labelled[i].Rolled, open.IndexOf(labelled[i]) is >= 0 and var f ? _frames[f] : null);
         DesktopLayer.Keep(this, _frames.Concat(_labels).Select(w => w.Handle).ToList());
     }
+
+    static IReadOnlyList<string> TabsOf(GroupBox box) => box.Tabs ?? [box.Category];
 
     static void Resize(List<LayeredWindow> windows, int count, bool clickThrough)
     {
@@ -78,27 +89,45 @@ sealed class DesktopBoxes : IDisposable
 
     double Scale(GroupBox box) => (_controller.Setup.Screens.FirstOrDefault(s => s.Id == box.ScreenId)?.Dpi ?? 96) / 96.0;
 
-    void ShowLabel(LayeredWindow window, GroupBox box, bool rolled, LayeredWindow? frame)
+    /// <summary>Shows the label of a box, or its tabs side by side, and returns how wide that is.</summary>
+    int ShowLabels(List<LayeredWindow> windows, GroupBox box, bool rolled, LayeredWindow? frame)
     {
-        var picture = BoxArt.Label(Style, _controller.Data.GroupOf(box.Category), rolled, box.Bounds.W, Scale(box));
-        int w = picture.PixelWidth, h = picture.PixelHeight, edge = (int)Scale(box);
+        var tabs = TabsOf(box);
         var b = box.Bounds;
-        var x = Style.Label is BoxLabel.BottomRight or BoxLabel.TopRight ? b.Right - edge - w : b.X + edge;
+        var edge = (int)Scale(box);
+        List<System.Windows.Media.Imaging.BitmapSource> Pictures(int room) =>
+            tabs.Select(t => BoxArt.Label(Style, _controller.Data.GroupOf(t), rolled, room, Scale(box), closed: t != box.Category)).ToList();
+        var pictures = Pictures(b.W);
+        if (tabs.Count > 1 && pictures.Sum(p => p.PixelWidth) > b.W - 2 * edge) pictures = Pictures((b.W - 2 * edge) / tabs.Count);
+        int w = pictures.Sum(p => p.PixelWidth), h = pictures[0].PixelHeight;
+        var left = Style.Label is BoxLabel.BottomRight or BoxLabel.TopRight ? b.Right - edge - w : b.X + edge;
         var y = Style.Label is BoxLabel.TopLeft or BoxLabel.TopRight ? b.Y + edge : b.Bottom - edge - h;
-        window.Clicked = () => Click(box);
-        window.Dragging = (dx, dy) =>
+        var at = tabs.Select((_, i) => left + pictures.Take(i).Sum(p => p.PixelWidth)).ToList();
+        for (var i = 0; i < tabs.Count; i++)
         {
-            _dragging = (dx, dy) != (0, 0);
-            window.MoveTo(x + dx, y + dy);
-            frame?.MoveTo(b.X + dx, b.Y + dy);
-        };
-        window.Dropped = (dx, dy) => _ = DropAsync(box, new(dx, dy));
-        window.Hovered = rolled && Style.OpenOnHover ? () => _ = OpenAsync(box) : null;
-        window.Show(picture, x, y);
+            var (window, tab) = (windows[i], tabs[i]);
+            window.Clicked = () => Click(box, tab);
+            window.Dragging = (dx, dy) =>
+            {
+                _dragging = (dx, dy) != (0, 0);
+                for (var n = 0; n < windows.Count; n++) windows[n].MoveTo(at[n] + dx, y + dy);
+                frame?.MoveTo(b.X + dx, b.Y + dy);
+            };
+            window.Dropped = (dx, dy) => _ = DropAsync(box, new(dx, dy));
+            window.Hovered = rolled && Style.OpenOnHover && tab == box.Category ? () => _ = OpenAsync(box) : null;
+            window.Show(pictures[i], at[i], y);
+        }
+        return w;
     }
 
-    void Click(GroupBox box)
+    void Click(GroupBox box, string tab)
     {
+        if (tab != box.Category)
+        {
+            if (_open?.Box.Category == box.Category) { _open = null; _leave.Stop(); }
+            _ = _controller.ShowTabAsync(tab);
+            return;
+        }
         // A click on a group that is only open for a moment keeps it open.
         if (_open?.Box.Category == box.Category) { _open = null; _leave.Stop(); }
         else _ = _controller.ToggleRollAsync(box);

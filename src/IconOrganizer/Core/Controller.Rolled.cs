@@ -14,9 +14,10 @@ public sealed partial class Controller
     /// <summary>Icons whose group is rolled up now.</summary>
     public bool IsRolled(string key) => IsAway(key) && !Data.Rolled.Paged.Contains(key);
 
-    DesktopSnapshot ReadDesktop()
+    DesktopSnapshot ReadDesktop() => WithHomes(_windows.ReadDesktop());
+
+    DesktopSnapshot WithHomes(DesktopSnapshot desktop)
     {
-        var desktop = _windows.ReadDesktop();
         lock (Data.Rolled)
             return !Data.Rolled.Parked ? desktop
                 : desktop with { Icons = desktop.Icons.Select(i => Data.Rolled.Home.TryGetValue(i.Key, out var home) ? i with { Pos = home } : i).ToList() };
@@ -32,9 +33,22 @@ public sealed partial class Controller
         if (visible.Count > 0) _windows.MoveIcons(visible);
     }
 
-    public List<GroupBox> FindBoxes(DesktopSnapshot desktop) => !Data.ShowBoxes ? []
-        : GroupBoxes.Find(OnPage(desktop), CategoryOf, Data.Sort, Setup, Data.AllGroups)
-            .Where(b => !Data.Boxes.Hidden.Contains(b.Category) && CurrentPage?.Groups.Contains(b.Category) != false).ToList();
+    public List<GroupBox> FindBoxes(DesktopSnapshot desktop)
+    {
+        if (!Data.ShowBoxes) return [];
+        var page = CurrentPage;
+        var tabs = FindTabs(page);
+        var board = new Board(Setup, desktop.Spacing, desktop.IconSize);
+        var bounds = tabs.ToDictionary(t => t, t => TabPlanner.Bounds(t.Place, board.GridOf(t.Place.ScreenId)!));
+        // For a group with a tab the shared box counts as its area.
+        var areas = tabs.Count == 0 ? Data.Sort : new SortOptions
+        {
+            Categories = Data.Sort.Categories.Select(c => tabs.FirstOrDefault(t => t.Box.Groups.Contains(c.Id)) is not { } t ? c : new CategoryPref { Id = c.Id, Area = t.Shown == c.Id ? t.Place : null }).ToList(),
+        };
+        return GroupBoxes.Find(OnPage(desktop), CategoryOf, areas, Setup, Data.AllGroups)
+            .Where(b => !Data.Boxes.Hidden.Contains(b.Category) && page?.Groups.Contains(b.Category) != false)
+            .Select(b => tabs.FirstOrDefault(t => t.Shown == b.Category && bounds[t] == b.Bounds) is { } t ? b with { Tabs = t.Tabs } : b).ToList();
+    }
 
     public string? CategoryOf(string key) => Kinds.GetValueOrDefault(key)?.Category;
 
@@ -71,10 +85,11 @@ public sealed partial class Controller
     }
 
     /// <summary>Remembers where icons are before they leave the screens.</summary>
-    void PutAway(IReadOnlyCollection<string> keys, bool paged)
+    /// <param name="now">The desktop, when it was read just before.</param>
+    void PutAway(IReadOnlyCollection<string> keys, bool paged, DesktopSnapshot? now = null)
     {
         if (keys.Count == 0) return;
-        var real = _windows.ReadDesktop();
+        var real = now ?? _windows.ReadDesktop();
         var rolled = Data.Rolled;
         lock (rolled)
         {
@@ -86,12 +101,14 @@ public sealed partial class Controller
             }
             foreach (var icon in real.Icons.Where(i => keys.Contains(i.Key) && !rolled.Home.ContainsKey(i.Key)))
             {
-                rolled.Home[icon.Key] = icon.Pos;
+                rolled.Home[icon.Key] = rolled.Detours.TryGetValue(icon.Key, out var d) && IsNear(d.Spot, icon.Pos) ? d.Home : icon.Pos;
                 if (paged) rolled.Paged.Add(icon.Key);
             }
             rolled.Parked = true;
         }
     }
+
+    static bool IsNear(Pt a, Pt b) => Math.Abs(a.X - b.X) <= Tolerance && Math.Abs(a.Y - b.Y) <= Tolerance;
 
     void Park()
     {
@@ -121,10 +138,12 @@ public sealed partial class Controller
         Changed?.Invoke();
     }
 
-    void BringBack(IReadOnlyCollection<string>? keys, bool forget)
+    /// <param name="now">The desktop, when it was read just before.</param>
+    /// <param name="leaving">Icons that go away at the same time, in one move.</param>
+    void BringBack(IReadOnlyCollection<string>? keys, bool forget, DesktopSnapshot? now = null, IReadOnlyCollection<string>? leaving = null)
     {
         var rolled = Data.Rolled;
-        var real = _windows.ReadDesktop();
+        var real = now ?? _windows.ReadDesktop();
         var board = new Board(_windows.ReadScreens(), real.Spacing, real.IconSize);
         Dictionary<string, Pt> targets = new(StringComparer.OrdinalIgnoreCase);
         bool last;
@@ -144,7 +163,9 @@ public sealed partial class Controller
             }
             last = back.Count == rolled.Home.Count;
         }
-        _windows.MoveIcons(targets);
+        var moves = new Dictionary<string, Pt>(targets, StringComparer.OrdinalIgnoreCase);
+        foreach (var key in leaving ?? []) moves[key] = ParkingSpot;
+        _windows.MoveIcons(moves);
         // Only now: with it on, Explorer would first pull the icons onto free spots, where they are in each other's way.
         if (last) _windows.SetSnapToGrid(rolled.SnapToGrid);
         for (var attempt = 0; attempt < 3; attempt++)
@@ -162,6 +183,11 @@ public sealed partial class Controller
                     rolled.Home.Remove(key);
                     rolled.Paged.Remove(key);
                 }
+            else
+            {
+                rolled.Detours.Clear();
+                foreach (var (key, spot) in targets) if (!IsNear(spot, rolled.Home[key])) rolled.Detours[key] = new(spot, rolled.Home[key]);
+            }
             if (last) rolled.Parked = false;
         }
     }
@@ -172,14 +198,19 @@ public sealed partial class Controller
     /// </summary>
     public async Task UnrollLooseAsync()
     {
-        if (!Data.Rolled.Parked) return;
+        if (Data.Rolled.Parked) await BringLooseBackAsync();
+        await KeepTabsAsync();
+    }
+
+    async Task BringLooseBackAsync()
+    {
         List<string> keys;
         lock (Data.Rolled) keys = Data.Rolled.Home.Keys.ToList();
         var present = Desktop.Icons.Select(i => i.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (keys.Any(k => present.Contains(k) && !Kinds.ContainsKey(k))) return;  // not looked at yet
-        var shown = Data.Boxes.Label == BoxLabel.None ? [] : FindBoxes(Desktop).SelectMany(b => b.Icons(Desktop, CategoryOf)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var page = CurrentPage;
-        var loose = keys.Where(k => IsRolled(k) ? IsOnPage(k, page) && !shown.Contains(k) : present.Contains(k) && IsOnPage(k, page)).ToList();
+        var shown = FindBoxes(Desktop).Where(b => b.Tabs is not null || Data.Boxes.Label != BoxLabel.None).SelectMany(b => b.Icons(Desktop, CategoryOf)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var onPage = IsOnPage(CurrentPage);
+        var loose = keys.Where(k => IsRolled(k) ? onPage(k) && !shown.Contains(k) : present.Contains(k) && onPage(k)).ToList();
         if (loose.Count > 0) await UnrollAsync(loose);
     }
 
@@ -201,6 +232,13 @@ public sealed partial class Controller
     /// <summary>Rolls up again what was rolled up when the app last closed.</summary>
     public async Task ResumeRolledAsync()
     {
+        await ResumeAsync();
+        await UnrollLooseAsync();
+        Data.Rolled.Detours.Clear();  // from now on icons are where the user puts them
+    }
+
+    async Task ResumeAsync()
+    {
         var rolled = Data.Rolled;
         if (rolled.Home.Count == 0 && Data.Page is null) return;
         if (rolled.SetupKey != Setup.Key) { await UnrollAsync(); return; }
@@ -208,7 +246,6 @@ public sealed partial class Controller
         if (!rolled.Parked && rolled.Home.Keys.Where(k => !rolled.Paged.Contains(k)).ToList() is { Count: > 0 } byHand && Data.ShowBoxes) await RollAsync(byHand);
         if (!rolled.Parked) { rolled.Home.Clear(); rolled.Paged.Clear(); }
         if (Data.Page is not null || rolled.Paged.Count > 0) await ShowPageAsync(CurrentPage, quiet: true);
-        await UnrollLooseAsync();
     }
 
     /// <summary>Puts rolled up icons back on the screen because the app is closing, but remembers which they were.</summary>

@@ -196,8 +196,19 @@ public sealed partial class Controller : IDisposable
 
     // ---- Planning (nothing moves yet) ----
 
-    public Placement PlanSort() =>
-        SmartSorter.Plan(Desktop, Kinds.ToDictionary(k => k.Key, k => k.Value.Category, StringComparer.OrdinalIgnoreCase), Data.Sort, Setup, Weight, IsPinned, Covered);
+    public Placement PlanSort()
+    {
+        var kinds = Kinds.ToDictionary(k => k.Key, k => k.Value.Category, StringComparer.OrdinalIgnoreCase);
+        var tabs = TabPlaces();
+        if (tabs.Count == 0) return SmartSorter.Plan(Desktop, kinds, Data.Sort, Setup, Weight, IsPinned, Covered);
+
+        // Groups with tabs are sorted inside their box, and the others go around it.
+        var inTabs = tabs.SelectMany(t => t.Groups).ToHashSet();
+        var others = Desktop with { Icons = Desktop.Icons.Where(i => IsPinned(i.Key) || !inTabs.Contains(kinds.GetValueOrDefault(i.Key, Category.Other))).ToList() };
+        var options = new SortOptions { Flow = Data.Sort.Flow, Order = Data.Sort.Order, FromRight = Data.Sort.FromRight, Gaps = Data.Sort.Gaps, Categories = Data.Sort.Categories.Where(c => !inTabs.Contains(c.Id)).ToList() };
+        var board = new Board(Setup, Desktop.Spacing, Desktop.IconSize);
+        return IntoTabs(SmartSorter.Plan(others, kinds, options, Setup, Weight, IsPinned, [.. Covered, .. tabs.Select(t => TabPlanner.Bounds(t.Place, board.GridOf(t.Place.ScreenId)!))]), sort: true);
+    }
 
     /// <summary>Heavier icons come first in their group.</summary>
     double Weight(DesktopIcon icon)
@@ -219,7 +230,7 @@ public sealed partial class Controller : IDisposable
     /// <summary>Reads the desktop without remembering or changing anything.</summary>
     public Task<DesktopSnapshot> PeekAsync() => _shell.Run(ReadDesktop);
 
-    public Placement PlanLayout(Layout layout) => PlanAroundPins(layout, homes: null);
+    public Placement PlanLayout(Layout layout) => IntoTabs(PlanAroundPins(layout, homes: null));
 
     /// <summary>Leaves only one group or one screen in a layout. The other icons then stay where they are.</summary>
     public Layout Only(Layout layout, Part? part)
@@ -380,7 +391,11 @@ public sealed partial class Controller : IDisposable
     {
         if (Data.Undo.Count == 0) return;
         var layout = Data.Undo[^1];
-        if (!await ApplyByHandAsync(() => PlanLayout(layout), "Put the icons back", keepUndo: false, wallpaper: layout.Wallpaper)) return;
+        if (!await ApplyByHandAsync(() =>
+            {
+                if (layout.Tabs is { } tabs) PutTabsBack(tabs);
+                return PlanLayout(layout);
+            }, "Put the icons back", keepUndo: false, wallpaper: layout.Wallpaper)) return;
         Data.Undo.Remove(layout);
         MoveAreaBack(layout);
         DropUnusedWallpapers();
@@ -391,16 +406,26 @@ public sealed partial class Controller : IDisposable
     async Task<bool> ApplyAsync(Func<Placement> plan, string done, bool keepUndo = true, Dictionary<string, string>? wallpaper = null, bool auto = true)
     {
         await _oneChange.WaitAsync();
+        var tabs = Data.Tabs.Select(t => t.Copy()).ToList();  // the plan may change them
         try
         {
             Setup = _windows.ReadScreens();
             Desktop = await _shell.Run(ReadDesktop);
             await ClassifyAsync();
             var placement = plan();
+            foreach (var t in FindTabs()) t.Box.Place = t.Place;  // may have grown
             if (keepUndo)
             {
-                KeepForUndo(Layout.From(Desktop, Setup, _windows.Now()) with { Auto = auto, Wallpaper = wallpaper is null ? null : await CurrentWallpaperAsync() });
+                KeepForUndo(Layout.From(Desktop, Setup, _windows.Now()) with { Auto = auto, Tabs = tabs, Wallpaper = wallpaper is null ? null : await CurrentWallpaperAsync() });
                 Save();
+            }
+
+            // Icons behind a tab share their spots with others, so they must be away before anything moves there.
+            if (BehindTabs().Where(k => !IsAway(k)).ToList() is { Count: > 0 } behind)
+            {
+                await _shell.Run(() => { PutAway(behind, paged: true); return true; });
+                Save();
+                await _shell.Run(() => { Park(); return true; });
             }
 
             // With "Align icons to grid" on, Explorer nudges icons away from spots that are taken while
@@ -413,6 +438,7 @@ public sealed partial class Controller : IDisposable
                 left = Misplaced(placement.Targets);
             }
             _restored = placement.Targets;
+            if (Data.Rolled.Parked) Save();  // the homes of hidden icons have changed
 
             var notes = new List<string>();
             if (wallpaper is not null && !await SetWallpaperAsync(wallpaper)) notes.Add("the wallpaper couldn't be set");
@@ -426,6 +452,7 @@ public sealed partial class Controller : IDisposable
         }
         catch (Exception e)
         {
+            Data.Tabs = tabs;
             Fail("Couldn't move the icons", e);
             return false;
         }
@@ -488,6 +515,7 @@ public sealed partial class Controller : IDisposable
                 await RepairRestoreAsync();
             }
             if (!_tracker.Changing && !_tracker.Hold && _oneChange.CurrentCount > 0) await RunTriggersAsync(now);
+            KeepWeeklyCopy(now);
         }
         catch (Exception e)
         {
@@ -552,6 +580,7 @@ public sealed partial class Controller : IDisposable
     async Task RecordAsync(DisplaySetup setup)
     {
         await KeepParkedAsync();
+        await KeepTabsAsync();
         var desktop = await _shell.Run(ReadDesktop);
         if (_windows.ReadScreens().Key != setup.Key || _tracker.Changing) return;
         var moved = desktop.Icons.Count != Desktop.Icons.Count || !desktop.Icons.ToHashSet().SetEquals(Desktop.Icons);
@@ -628,11 +657,15 @@ public sealed partial class Controller : IDisposable
         var plan = desktop;
         var targets = new Dictionary<string, Pt>(StringComparer.OrdinalIgnoreCase);
         var groups = new HashSet<string>();
+        var behind = BehindTabs();
+        var inTabs = TabPlaces().SelectMany(t => t.Groups).ToHashSet();
         foreach (var icon in ready)
         {
+            if (behind.Contains(icon.Key)) continue;  // KeepTabsAsync puts it there
             if (!kinds.TryGetValue(icon.Key, out var kind) || kind.Category == Category.Other) continue;
             if (Data.Sort.Categories.Any(c => c.Id == kind.Category && c.Skip)) continue;
-            if (NewIconPlacer.FindSpot(icon.Key, kind.Category, plan, k => kinds.GetValueOrDefault(k)?.Category, Data.Sort, setup, Covered) is not { } spot) continue;
+            if ((inTabs.Contains(kind.Category) ? IntoTabs(Nothing).Targets.GetValueOrDefault(icon.Key, icon.Pos)
+                : NewIconPlacer.FindSpot(icon.Key, kind.Category, plan, k => kinds.GetValueOrDefault(k)?.Category, Data.Sort, setup, CoveredAndTabs)) is not { } spot || spot == icon.Pos) continue;
             targets[icon.Key] = spot;
             groups.Add(kind.Category);
             plan = plan with { Icons = plan.Icons.Select(i => i.Key == icon.Key ? i with { Pos = spot } : i).ToList() };
@@ -715,11 +748,11 @@ public sealed partial class Controller : IDisposable
 
     /// <summary>Finishes a setup change by applying a layout, or by leaving the icons alone when it is null.</summary>
     public Task AnswerAsync(Layout? layout, string done = "Fitted your icons to these screens") =>
-        FinishAsync(layout is null ? null : () => PlanAroundPins(layout, homes: ActiveProfile?.Last ?? new Layout()), done, layout?.Wallpaper);
+        FinishAsync(layout is null ? null : () => IntoTabs(PlanAroundPins(layout, homes: ActiveProfile?.Last ?? new Layout())), done, layout?.Wallpaper);
 
     /// <summary>Finishes a setup change by bringing back the setup's own layout.</summary>
     public Task AnswerAsync(SetupProfile own, string done) =>
-        FinishAsync(() => LayoutFitter.Fit(own.LastWithReturned(Desktop) ?? new Layout(), Setup, Desktop), done);
+        FinishAsync(() => IntoTabs(LayoutFitter.Fit(own.LastWithReturned(Desktop) ?? new Layout(), Setup, Desktop)), done);
 
     async Task FinishAsync(Func<Placement>? plan, string done, Dictionary<string, string>? wallpaper = null)
     {

@@ -74,6 +74,8 @@ public sealed record Layout
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, string>? Wallpaper { get; init; }
     /// <summary>For undo: the app made the change after this by itself.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Auto { get; init; }
+    /// <summary>For undo: the boxes with tabs at that time.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<TabBox>? Tabs { get; init; }
 
     public static Layout From(DesktopSnapshot snap, DisplaySetup setup, DateTime now) => new()
     {
