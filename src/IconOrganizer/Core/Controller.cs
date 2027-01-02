@@ -29,12 +29,6 @@ public sealed record Platform(Func<DisplaySetup> ReadScreens, Func<DesktopSnapsh
     /// <summary>The files in the desktop folder that could be moved.</summary>
     public Func<List<FileFacts>> ReadDesktopFiles { get; init; } = () => [];
     public Func<Shelf, string> FolderOf { get; init; } = _ => "";
-    public Func<GameList> ReadGames { get; init; } = () => new([], []);
-    /// <summary>How far each game that is or gets installed is; 1 when it is ready.</summary>
-    public Func<Dictionary<string, double>> ReadInstalls { get; init; } = () => [];
-    public Action<string> OpenLink { get; init; } = _ => { };
-    /// <summary>Puts a Steam game on the desktop.</summary>
-    public Action<string, GameWait> AddGameIcon { get; init; } = (_, _) => { };
     /// <summary>Names of the networks this PC is on.</summary>
     public Func<HashSet<string>> ReadNetworks { get; init; } = () => [];
     public Func<bool> IsGamepadConnected { get; init; } = () => false;
@@ -48,10 +42,6 @@ public sealed record Platform(Func<DisplaySetup> ReadScreens, Func<DesktopSnapsh
         SetIconsVisible = DesktopLayer.SetIconsVisible,
         ReadDesktopFiles = DesktopFiles.Read,
         FolderOf = DesktopFiles.FolderOf,
-        ReadGames = GameLibraries.Read,
-        ReadInstalls = GameLibraries.ReadInstalls,
-        OpenLink = GameLibraries.Open,
-        AddGameIcon = GameLibraries.AddIcon,
         ReadNetworks = Surroundings.Networks,
         IsGamepadConnected = Surroundings.IsGamepadConnected,
         IsOnBattery = Surroundings.IsOnBattery,
@@ -498,7 +488,6 @@ public sealed partial class Controller : IDisposable
                 await RepairRestoreAsync();
             }
             if (!_tracker.Changing && !_tracker.Hold && _oneChange.CurrentCount > 0) await RunTriggersAsync(now);
-            await CheckGamesAsync(now);
         }
         catch (Exception e)
         {

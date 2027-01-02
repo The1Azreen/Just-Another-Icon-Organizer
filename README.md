@@ -33,7 +33,6 @@ Uninstalling keeps your presets and settings in `%APPDATA%\JustAnotherIconOrgani
 - **Clean up.** Lists shortcuts that lead nowhere, shortcuts that do the same as another, and shortcuts to programs you haven't opened for months. You tick what should go to the Recycle Bin.
 - **Tidy loose files.** Lists old screenshots, installers, documents and other files on the desktop, with the folder each could go to. Your own groups can have a folder of their own. You choose what moves, nothing is replaced, and you can put the files back.
 - **Desktop pages.** Show only some groups at a time, such as Work or Games, and flip between pages with a keyboard shortcut, the menu next to the clock or the quick launcher. Icons keep their places, and pinned icons are on every page.
-- **Install your games.** Lists the PC games you own that aren't installed, from Steam and GOG Galaxy, which also knows your Epic, Amazon and Ubisoft games if you linked them there. Press Install, and the launcher asks where to put the game and downloads it. When it's ready, its icon joins your other games. The list is read from files on your PC; nothing is sent anywhere.
 - **Folder boxes.** Show what is in a folder, such as Downloads, in a box on the desktop. Open files from it, drag files in and out, and roll it up by clicking its title.
 - **Boxes around groups.** Optional labelled boxes around each group, drawn on the desktop itself. Click a box's label to roll the group up and hide its icons, and again to bring them back. Drag the label to move the whole group; other icons make room. A rolled up group can also open while the mouse rests on it. The boxes match the theme, or are plain in a colour you choose. You also choose how see-through they are, where the label goes and which groups get one.
 - **Hide every icon.** With a keyboard shortcut, or by double-clicking an empty spot of the desktop if you turn that on.
@@ -71,10 +70,6 @@ These show a made-up desktop with sample icons.
 **Loose files**, with the folder each could go to:
 
 ![The Clean up page with five files to move](docs/screenshots/loose-files.png)
-
-**Games to install**, with one on its way:
-
-![The Games page with ten games from five launchers](docs/screenshots/games.png)
 
 **Pages**, each with its own groups:
 
